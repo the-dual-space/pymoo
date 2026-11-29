@@ -104,8 +104,10 @@ def _fast_biobjective_nondominated_sort(F):
     if n_points == 0:
         return []
 
-    # Sort by first objective ascending
-    sorted_indices = np.argsort(F[:, 0])
+    # Sort by the first objective, then the second. Points tied on the first objective must come
+    # in ascending second-objective order, otherwise a dominated point can be placed in the front
+    # of the point dominating it.
+    sorted_indices = np.lexsort((F[:, 1], F[:, 0]))
     sorted_F = F[sorted_indices]
 
     fronts = []

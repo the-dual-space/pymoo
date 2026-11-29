@@ -257,7 +257,7 @@ class PINSGA2(GeneticAlgorithm):
         eta_F_indices = select_points_with_maximum_distance(F, to_find, random_state=self.random_state)
 
         self.eta_F = F[eta_F_indices]
-        self.eta_F = self.eta_F[self.eta_F[:, 0].argsort()]
+        self.eta_F = self.eta_F[self.eta_F[:, 0].argsort(kind="stable")]
 
         # Remove duplicate rows
         self.eta_F = np.unique(self.eta_F, axis=0)

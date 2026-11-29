@@ -146,7 +146,7 @@ class CADASurvival:
                     I.extend(front)
                 else:
                     n_missing = remainder - len(I)
-                    last_front_CV = np.argsort(f1.flatten()[front])
+                    last_front_CV = np.argsort(f1.flatten()[front], kind="stable")
                     I.extend(front[last_front_CV[:n_missing]])
             SI = SI[I]
             S = Population.merge(Sc, SI)

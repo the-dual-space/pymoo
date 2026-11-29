@@ -144,7 +144,7 @@ class AGEMOEASurvival(Survival):
 
         # Select the solutions in the last front based on their crowding distances
         last = np.arange(selected.shape[0])[front_no == max_f_no]
-        rank = np.argsort(crowd_dist[last])[::-1]
+        rank = np.argsort(crowd_dist[last], kind="stable")[::-1]
         selected[last[rank[: N - np.sum(selected)]]] = True
 
         pop.set("crowding", crowd_dist)

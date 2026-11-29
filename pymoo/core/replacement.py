@@ -92,4 +92,4 @@ def parameter_less(f, cv):
 def hierarchical_sort(f, cv=None):
     if cv is not None:
         f = parameter_less(f, cv)
-    return np.argsort(f)
+    return np.argsort(f, kind="stable")

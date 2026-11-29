@@ -105,7 +105,7 @@ class SPEA2Survival(Survival):
         # if not enough solutions, will up by F
         if len(survivors) < n_survive:
             # sort them by the fitness values (lower is better) and append them
-            rem_by_F = rem[SPEA_F[rem].argsort()]
+            rem_by_F = rem[SPEA_F[rem].argsort(kind="stable")]
             survivors.extend(rem_by_F[: n_survive - len(survivors)])
 
         # if too many, delete based on distances

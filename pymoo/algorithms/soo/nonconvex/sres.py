@@ -21,7 +21,7 @@ class StochasticRankingSurvival(Survival):
         f = F[:, 0]
 
         if not problem.has_constraints():
-            I = f.argsort()  # noqa: E741
+            I = f.argsort(kind="stable")  # noqa: E741
 
         else:
             phi = calc_cv(pop)

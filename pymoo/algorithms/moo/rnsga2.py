@@ -116,7 +116,7 @@ class RankAndModifiedCrowdingSurvival(Survival):
             n_remaining = n_survive - len(survivors)
 
             # the ranking of each point regarding each reference point (two times argsort is necessary)
-            rank_by_distance = np.argsort(np.argsort(dist_to_ref_points[front], axis=0), axis=0)
+            rank_by_distance = np.argsort(np.argsort(dist_to_ref_points[front], axis=0, kind="stable"), axis=0)
 
             # the reference point where the best ranking is coming from
             ref_point_of_best_rank = np.argmin(rank_by_distance, axis=1)
@@ -140,7 +140,7 @@ class RankAndModifiedCrowdingSurvival(Survival):
                 crowding = np.full(len(front), np.nan)
 
                 # solutions which are not already selected - for
-                not_selected = np.argsort(ranking)
+                not_selected = np.argsort(ranking, kind="stable")
 
                 # until we have saved a crowding for each solution
                 while len(not_selected) > 0:
@@ -168,7 +168,7 @@ class RankAndModifiedCrowdingSurvival(Survival):
                     not_selected = np.array([i for i in not_selected if i not in to_remove])
 
                 # now sort by the crowding (actually modified rank) ascending and let the best survive
-                I = np.argsort(crowding)[:n_remaining]  # noqa: E741
+                I = np.argsort(crowding, kind="stable")[:n_remaining]  # noqa: E741
 
             # set the crowding to all individuals
             pop[front].set("crowding", crowding)

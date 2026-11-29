@@ -86,7 +86,7 @@ class DIRECT(LocalSearch):
 
             # calculate the number of solutions after truncation and filter the best ones out
             n_truncated = int(self.archive_reduct * self.n_max_archive)
-            I = np.argsort(rank)[:n_truncated]  # noqa: E741
+            I = np.argsort(rank, kind="stable")[:n_truncated]  # noqa: E741
 
             # also update all the utility variables defined so far to match the truncation
             pop, F, nxl, nxu, length, val, obj = (

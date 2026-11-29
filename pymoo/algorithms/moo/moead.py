@@ -98,9 +98,7 @@ class MOEAD(LoopwiseAlgorithm, GeneticAlgorithm):
         self.pop_size = len(self.ref_dirs)
 
         # neighbours includes the entry by itself intentionally for the survival method
-        self.neighbors = np.argsort(cdist(self.ref_dirs, self.ref_dirs), axis=1, kind="quicksort")[
-            :, : self.n_neighbors
-        ]
+        self.neighbors = np.argsort(cdist(self.ref_dirs, self.ref_dirs), axis=1, kind="stable")[:, : self.n_neighbors]
 
         # if the decomposition is not set yet, set the default
         if self.decomposition is None:

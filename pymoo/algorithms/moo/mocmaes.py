@@ -26,8 +26,9 @@ class MOCMAES(Algorithm):
     problem-scale independent.
     """
 
-    def __init__(self, pop_size=100, sigma=0.2, sampling=FloatRandomSampling(),
-                 output=MultiObjectiveOutput(), **kwargs):
+    def __init__(
+        self, pop_size=100, sigma=0.2, sampling=FloatRandomSampling(), output=MultiObjectiveOutput(), **kwargs
+    ):
         """Initialize MO-CMA-ES.
 
         Args:
@@ -102,8 +103,7 @@ class MOCMAES(Algorithm):
         # survival). Tag each candidate so we can map survivors back to state.
         merged = Population.merge(self.parents, off)
         merged.set("cma_idx", np.arange(2 * mu))
-        survivors = self.survival.do(self.problem, merged, n_survive=mu,
-                                     random_state=self.random_state)
+        survivors = self.survival.do(self.problem, merged, n_survive=mu, random_state=self.random_state)
         chosen = survivors.get("cma_idx").astype(int)
         chosen_set = set(chosen.tolist())
 
@@ -129,9 +129,7 @@ class MOCMAES(Algorithm):
                 QC[o] = (1.0 - ccov) * self.C[i] + ccov * np.outer(Qpc[o], Qpc[o])
             else:
                 Qpc[o] = (1.0 - cc) * self.pc[i]
-                QC[o] = (1.0 - ccov) * self.C[i] + ccov * (
-                    np.outer(Qpc[o], Qpc[o]) + cc * (2.0 - cc) * self.C[i]
-                )
+                QC[o] = (1.0 - ccov) * self.C[i] + ccov * (np.outer(Qpc[o], Qpc[o]) + cc * (2.0 - cc) * self.C[i])
 
         self.sigma = Qsigma[chosen]
         self.psucc = Qpsucc[chosen]

@@ -207,8 +207,6 @@ class ConstrRankAndCrowding(Survival):
                     survivors = Population.merge(survivors, pop[infeas][front[I]])
 
         else:
-            survivors = self.ranking.do(
-                problem, pop, *args, n_survive=n_survive, random_state=random_state, **kwargs
-            )
+            survivors = self.ranking.do(problem, pop, *args, n_survive=n_survive, random_state=random_state, **kwargs)
 
         return survivors

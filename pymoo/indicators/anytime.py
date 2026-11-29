@@ -164,8 +164,6 @@ def data_profile(curves, targets, budgets, mode="min"):
         1-D array: fraction of (run, target) pairs solved within each budget.
     """
     runtimes = [
-        first_hitting_time(n_evals, values, target, mode=mode)
-        for (n_evals, values) in curves
-        for target in targets
+        first_hitting_time(n_evals, values, target, mode=mode) for (n_evals, values) in curves for target in targets
     ]
     return ecdf(runtimes, budgets)

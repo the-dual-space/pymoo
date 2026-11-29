@@ -30,8 +30,15 @@ class COMOCMAES(Algorithm):
     generous evaluation budget on difficult problems.
     """
 
-    def __init__(self, reference_point, pop_size=32, sigma=0.2,
-                 sampling=FloatRandomSampling(), output=MultiObjectiveOutput(), **kwargs):
+    def __init__(
+        self,
+        reference_point,
+        pop_size=32,
+        sigma=0.2,
+        sampling=FloatRandomSampling(),
+        output=MultiObjectiveOutput(),
+        **kwargs,
+    ):
         """Initialize COMO-CMA-ES.
 
         Args:
@@ -79,8 +86,7 @@ class COMOCMAES(Algorithm):
             import comocma
         except ImportError as exc:
             raise ImportError(
-                "COMO-CMA-ES requires the comocma package — install it with "
-                "`pip install comocma`."
+                "COMO-CMA-ES requires the comocma package — install it with `pip install comocma`."
             ) from exc
 
         n = self.problem.n_var
@@ -91,13 +97,15 @@ class COMOCMAES(Algorithm):
         x0 = [list(rs.random(n)) for _ in range(self.pop_size)]
         seed = int(rs.integers(0, 2**31 - 1))
         cmas = comocma.get_cmas(
-            x0, self.sigma0,
+            x0,
+            self.sigma0,
             inopts={"bounds": [[0.0] * n, [1.0] * n], "verbose": -9, "seed": seed},
         )
         # restart converged kernels so the whole budget stays productive and
         # ask("all") never runs out of active kernels (which otherwise asserts)
         self.moes = comocma.Sofomore(
-            cmas, reference_point=ref_point,
+            cmas,
+            reference_point=ref_point,
             opts={"restart": comocma.get_kernel_random_restart},
         )
         self.pop = infills

@@ -406,9 +406,7 @@ def igd(F: Any, ref: Any) -> float:
     ref = at_least_2d_array(ref, extend_as="row")
 
     if F.shape[1] != ref.shape[1]:
-        raise ValueError(
-            f"F and ref need to have the same number of columns ({F.shape[1]} != {ref.shape[1]})"
-        )
+        raise ValueError(f"F and ref need to have the same number of columns ({F.shape[1]} != {ref.shape[1]})")
 
     D = vectorized_cdist(ref, F, func_dist=func_euclidean_distance)
     return float(np.mean(np.min(D, axis=1)))
@@ -604,20 +602,6 @@ def pop_from_sampling(
             return None
 
     return pop
-
-
-def evaluate_if_not_done_yet(evaluator: Any, problem: Any, pop: Any, algorithm: Optional[Any] = None) -> None:
-    """Evaluate individuals that haven't been evaluated yet.
-
-    Args:
-        evaluator: Evaluator instance.
-        problem: Optimization problem.
-        pop: Population.
-        algorithm: Algorithm instance.
-    """
-    I = np.where(pop.get("F") is None)[0]  # noqa: E741
-    if len(I) > 0:
-        pop[I] = evaluator.process(problem, pop[I], algorithm=algorithm)
 
 
 def set_if_none(kwargs: dict, str: str, val: Any) -> None:

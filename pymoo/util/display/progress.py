@@ -26,13 +26,11 @@ class ProgressBar:
         if start:
             self.start()
 
-    def set(self, value: float, *args: Any, **kwargs: Any) -> None:
+    def set(self, value: float) -> None:
         """Set the progress bar value.
 
         Args:
             value: Progress value between 0 and 1.
-            *args: Additional positional arguments.
-            **kwargs: Additional keyword arguments.
         """
         if self.non_decreasing:
             self._max = max(self._max, value)
@@ -42,12 +40,12 @@ class ProgressBar:
         value = math.floor(value * prec) / prec
 
         self.obj.n = value * self.total
-        self.obj.refresh(*args, **kwargs)
+        self.obj.refresh()
 
     def start(self) -> None:
         """Start the progress bar."""
         if self.obj is None:
-            from tqdm.auto import tqdm
+            from tqdm import tqdm
 
             self.obj = tqdm(total=self.total, **self.kwargs)
 

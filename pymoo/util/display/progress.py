@@ -55,7 +55,7 @@ class ProgressBar:
             self.obj.close()
             self.obj = None
 
-    def __enter__(self) -> "ProgressBar":  # noqa: PYI034
+    def __enter__(self) -> "ProgressBar":
         """Enter context manager."""
         self.start()
         return self

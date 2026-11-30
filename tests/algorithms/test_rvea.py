@@ -1,9 +1,10 @@
 import numpy as np
 
-from pymoo.algorithms.moo.rvea import APDSurvival, RVEA
+from pymoo.algorithms.moo.rvea import APDSurvival, RVEA, calc_gamma, calc_V
 
 from pymoo.core.population import Population
 from pymoo.problems.many import DTLZ2
+from pymoo.util.ref_dirs import get_reference_directions
 from tests.test_util import load_to_test_resource
 
 
@@ -30,3 +31,30 @@ def test_survival():
         apd = pop[survivors].get("apd")
         correct_apd = np.loadtxt(load_to_test_resource('rvea', f"apd_{k}.txt"))
         np.testing.assert_allclose(apd, correct_apd)
+
+
+def test_survival_aligned_with_ref_dirs_no_nan():
+    problem = DTLZ2(n_obj=3)
+    ref_dirs = get_reference_directions("das-dennis", 3, n_partitions=12)
+    V = calc_V(ref_dirs)
+
+    # Put dominated solutions (norm 5) before better solutions (norm 1) along exact reference rays
+    F = np.vstack([np.zeros((1, 3)), V * 5.0, V])
+    pop = Population.new(F=F)
+
+    survival = APDSurvival(ref_dirs)
+    ret = survival._do(problem, pop, n_survive=len(ref_dirs), n_gen=5, n_max_gen=10)
+
+    assert not np.isnan(ret.get("theta")).any()
+    assert not np.isnan(ret.get("apd")).any()
+    assert np.all(np.linalg.norm(ret.get("F"), axis=1) <= 1.0 + 1e-12)
+
+
+def test_calc_gamma_coincident_directions_no_nan():
+    ref_dirs = get_reference_directions("das-dennis", 3, n_partitions=12)
+    V = calc_V(ref_dirs)
+    dup = np.vstack([V, V])
+    gamma = calc_gamma(dup)
+
+    assert not np.isnan(gamma).any()
+    assert np.all(gamma >= 1e-64)

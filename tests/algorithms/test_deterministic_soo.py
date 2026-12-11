@@ -85,3 +85,20 @@ def test_different_seeds_produce_different_results():
     assert different_found, "Different seeds should produce different results"
 
 
+def test_sres_isres_direct_deterministic_with_constraints_and_truncation():
+    """SRES, ISRES (constrained) and DIRECT (candidate truncation) must honor seed (issue #829)."""
+    from pymoo.problems import get_problem
+
+    g1 = get_problem("g1")
+    for cls in (SRES, ISRES):
+        r1 = minimize(g1, cls(), ("n_gen", 12), seed=7, verbose=False)
+        r2 = minimize(g1, cls(), ("n_gen", 12), seed=7, verbose=False)
+        np.testing.assert_array_equal(r1.pop.get("F"), r2.pop.get("F"))
+
+    rastrigin = get_problem("rastrigin", n_var=4)
+    d1 = minimize(rastrigin, DIRECT(), ("n_gen", 15), seed=1, verbose=False)
+    d2 = minimize(rastrigin, DIRECT(), ("n_gen", 15), seed=1, verbose=False)
+    np.testing.assert_array_equal(d1.pop.get("X"), d2.pop.get("X"))
+
+
+

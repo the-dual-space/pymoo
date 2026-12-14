@@ -225,3 +225,32 @@ def test_different_seeds_produce_different_results():
             break
 
     assert different_found, "Different seeds should produce different results"
+
+
+def test_cmopso_and_archive_truncation_deterministic():
+    """CMOPSO and randomized archive truncation must be reproducible with a fixed seed (issue #829)."""
+    from pymoo.problems import get_problem
+    from pymoo.util.archive import MultiObjectiveArchive, RandomTruncation
+
+    problem = get_problem("dtlz2", n_obj=3)
+    runs_cmopso = [
+        minimize(problem, CMOPSO(pop_size=40), ("n_gen", 15), seed=3, verbose=False).F
+        for _ in range(2)
+    ]
+    np.testing.assert_array_equal(runs_cmopso[0], runs_cmopso[1])
+
+    runs_archive = [
+        minimize(
+            MULTI_OBJECTIVE_PROBLEM,
+            NSGA2(
+                pop_size=20,
+                archive=MultiObjectiveArchive(max_size=10, truncate_size=5, truncation=RandomTruncation()),
+            ),
+            ("n_gen", 10),
+            seed=7,
+            verbose=False,
+        ).archive.get("F")
+        for _ in range(2)
+    ]
+    np.testing.assert_array_equal(runs_archive[0], runs_archive[1])
+

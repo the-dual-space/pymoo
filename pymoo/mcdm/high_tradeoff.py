@@ -1,13 +1,11 @@
 """High tradeoff points decision making."""
 
-import warnings
-
 import numpy as np
 
 from pymoo.core.decision_making import (
     DecisionMaking,
-    find_outliers_upper_tail,
     NeighborFinder,
+    find_outliers_upper_tail,
 )
 
 
@@ -19,7 +17,7 @@ class HighTradeoffPoints(DecisionMaking):
     def _do(self, F, **kwargs):
         n, m = F.shape
 
-        neighbors_finder = NeighborFinder(F, epsilon=0.125, n_min_neigbors="auto", consider_2d=False)
+        neighbors_finder = NeighborFinder(F, epsilon=self.epsilon, n_min_neigbors="auto", consider_2d=False)
 
         mu = np.full(n, -np.inf)
 
@@ -35,8 +33,8 @@ class HighTradeoffPoints(DecisionMaking):
             sacrifice = np.maximum(0, diff).sum(axis=1)
             gain = np.maximum(0, -diff).sum(axis=1)
 
-            warnings.filterwarnings("ignore")
-            tradeoff = sacrifice / gain
+            with np.errstate(divide="ignore", invalid="ignore"):
+                tradeoff = sacrifice / gain
 
             # otherwise find the one with the smalled one
             mu[i] = np.nanmin(tradeoff)

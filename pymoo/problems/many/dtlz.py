@@ -412,11 +412,13 @@ class DTLZ7(DTLZ):
         # At the Pareto front: g* = 1, so f_M = (1+g*)*h = 2*h
         # h = n_obj - sum(f_i/(1+g*) * (1+sin(3pi*f_i))) = n_obj - sum(f_i/2*(1+sin(3pi*f_i)))
         # => f_M = 2*n_obj - sum(f_i*(1+sin(3pi*f_i)))
+        # The sum is separable, so a point is non-dominated if and only if no smaller f_i
+        # gives an equal or larger term. Other values of f_i belong to the gaps of the front.
         rng = np.random.default_rng(42)
-        F_first = rng.random((n_points * 20, self.n_obj - 1))
+        optimal = running_max_points(lambda f: f * (1 + np.sin(3 * np.pi * f)))
+        F_first = rng.choice(optimal, size=(n_points * 20, self.n_obj - 1))
         F_last = 2 * self.n_obj - np.sum(F_first * (1 + np.sin(3 * np.pi * F_first)), axis=1)
-        valid = F_last >= 0
-        return np.column_stack([F_first[valid], F_last[valid]])
+        return np.column_stack([F_first, F_last])
 
     def _evaluate(self, x, out, *args, **kwargs) -> None:
         """Evaluate DTLZ7 problem.
@@ -466,7 +468,7 @@ class InvertedDTLZ1(DTLZ1):
         Returns:
             Pareto front solutions.
         """
-        return self.problem.pareto_front(*args, **kwargs)
+        return 0.5 - super()._calc_pareto_front(*args, **kwargs)
 
 
 class ScaledProblem(Problem):
@@ -573,11 +575,11 @@ class ConvexProblem(Problem):
         self.problem._evaluate(x, out, **kwargs)
         out["F"] = anp.power(out["F"], self.get_power(self.n_obj))
 
-    def _calc_pareto_front(self, ref_dirs, *args, **kwargs):
+    def _calc_pareto_front(self, ref_dirs=None, *args, **kwargs):
         """Calculate Pareto front with convex transformation.
 
         Args:
-            ref_dirs: Reference directions.
+            ref_dirs: Reference directions. The defaults of the base problem if None.
             *args: Variable length argument list.
             **kwargs: Arbitrary keyword arguments.
 
@@ -641,6 +643,22 @@ def generic_sphere(ref_dirs):
         Normalized reference directions.
     """
     return ref_dirs / np.tile(np.linalg.norm(ref_dirs, axis=1)[:, None], (1, ref_dirs.shape[1]))
+
+
+def running_max_points(func, n_grid: int = 100001):
+    """Grid points in [0, 1] at which a function exceeds all its values at smaller points.
+
+    Args:
+        func: Vectorized function of one variable.
+        n_grid: Number of equally spaced grid points.
+
+    Returns:
+        The grid points in ascending order.
+    """
+    x = np.linspace(0, 1, n_grid)
+    y = func(x)
+    largest_before = np.concatenate([[-np.inf], np.maximum.accumulate(y)[:-1]])
+    return x[y > largest_before]
 
 
 def get_ref_dirs(n_obj: int):

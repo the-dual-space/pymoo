@@ -1,11 +1,12 @@
 """WFG test problems for many-objective optimization."""
 
+from functools import cached_property
 from typing import Optional
 
 import numpy as np
 
 from pymoo.core.problem import Problem
-from pymoo.problems.many import generic_sphere, get_ref_dirs
+from pymoo.problems.many import generic_sphere, get_ref_dirs, running_max_points
 from pymoo.functions import load_function
 from pymoo.util.misc import powerset
 from pymoo.util import default_random_state
@@ -119,7 +120,7 @@ class WFG(Problem):
     def _calc_pareto_set(self, n_points=500, *args, **kwargs):
         """Calculate the Pareto set with extremes and interior points."""
         extremes = self._calc_pareto_set_extremes()
-        interior = self._calc_pareto_set_interior(n_points - len(extremes))
+        interior = self._calc_pareto_set_interior(max(n_points - len(extremes), 0))
         return np.vstack([extremes, interior])
 
     def _calc_pareto_front(
@@ -223,6 +224,37 @@ class WFG2(WFG):
         """
         super().validate(l, k, n_obj)
         validate_wfg2_wfg3(l)
+
+    @cached_property
+    def _optimal_position_values(self):
+        """Values of the first position variable (after reduction) on the Pareto front.
+
+        All objectives but the last one increase with this variable. The last one is
+        disconnected, 1 - x * cos(5 * pi * x)^2, so x is only optimal if no smaller
+        value gives an equal or better last objective.
+        """
+        return running_max_points(_wfg2_last_objective_term)
+
+    def _is_optimal_position(self, K):
+        """Whether position parameters belong to the Pareto set."""
+        x = K[:, : self.k // (self.n_obj - 1)].mean(axis=1)
+        optimal = self._optimal_position_values
+        largest_before = optimal[np.searchsorted(optimal, x, side="right") - 1]
+        return _wfg2_last_objective_term(x) >= _wfg2_last_objective_term(largest_before)
+
+    @default_random_state
+    def _rand_optimal_position(self, n, random_state=None):
+        """Generate random optimal positions, leaving out the gaps of the front."""
+        K = random_state.random((n, self.k))
+        gap = np.flatnonzero(~self._is_optimal_position(K))
+        x = random_state.choice(self._optimal_position_values, size=len(gap))
+        K[gap, : self.k // (self.n_obj - 1)] = x[:, None]
+        return K
+
+    def _calc_pareto_set_extremes(self):
+        """Calculate Pareto set extremes, leaving out the gaps of the front."""
+        ps = super()._calc_pareto_set_extremes()
+        return ps[self._is_optimal_position(ps[:, : self.k] / self.xu[: self.k])]
 
     @staticmethod
     def t2(x, n, k):
@@ -662,6 +694,11 @@ def _shape_mixed(x, A=5.0, alpha=1.0):
     aux = 2.0 * A * np.pi
     ret = np.power(1.0 - x - (np.cos(aux * x + 0.5 * np.pi) / aux), alpha)
     return correct_to_01(ret)
+
+
+def _wfg2_last_objective_term(x):
+    """Term that WFG2 subtracts from its last objective on the Pareto front."""
+    return x * np.cos(5 * np.pi * x) ** 2
 
 
 def _shape_disconnected(x, alpha=1.0, beta=1.0, A=5.0):

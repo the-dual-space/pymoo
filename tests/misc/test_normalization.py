@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from pymoo.util.normalization import ZeroToOneNormalization
+from pymoo.util.normalization import ZeroToOneNormalization, denormalize, normalize
 
 n_var = 10
 
@@ -109,4 +109,31 @@ def test_only_xu(vector_input):
     np.testing.assert_allclose(X, norm.backward(norm.forward(X)))
 
 
+def test_zero_to_one_with_integer_input():
+    xl, xu = np.array([0, 0]), np.array([10, 10])
+    X = np.array([[5, 7]])
+    X_orig = X.copy()
 
+    norm = ZeroToOneNormalization(xl, xu)
+    fwd = norm.forward(X)
+    assert fwd.dtype.kind == "f"
+    np.testing.assert_allclose(fwd, [[0.5, 0.7]])
+    np.testing.assert_array_equal(X, X_orig)
+
+    N_int = np.array([[1, 0]])
+    bwd = norm.backward(N_int)
+    assert bwd.dtype.kind == "f"
+    np.testing.assert_allclose(bwd, [[10.0, 0.0]])
+
+    # Also test xl-only and xu-only branches with integer input.
+    norm_xl = ZeroToOneNormalization(xl=np.array([0, 0]), xu=np.array([np.nan, np.nan]))
+    assert norm_xl.forward(X).dtype.kind == "f"
+    np.testing.assert_allclose(norm_xl.forward(X), [[5.0, 7.0]])
+    norm_xu = ZeroToOneNormalization(xl=np.array([np.nan, np.nan]), xu=np.array([10, 10]))
+    assert norm_xu.forward(X).dtype.kind == "f"
+    np.testing.assert_allclose(norm_xu.forward(X), [[-4.0, -2.0]])
+
+    # Keep module-level helpers covered too.
+    np.testing.assert_allclose(normalize(X, xl=xl, xu=xu), [[0.5, 0.7]])
+    bounds_l, bounds_u = np.array([0.5, 0.5]), np.array([3.0, 3.0])
+    np.testing.assert_allclose(denormalize(N_int, bounds_l, bounds_u), [[3.0, 0.5]])

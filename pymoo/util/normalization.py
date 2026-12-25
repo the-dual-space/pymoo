@@ -30,6 +30,12 @@ class NoNormalization(Normalization):
 
 
 # ---- Normalizes between zero and one given bounds or estimating them
+def _copy_as_inexact(X):
+    """Copy of X which is converted to float if it has an integer or boolean dtype."""
+    X = np.asarray(X)
+    return X.astype(float) if X.dtype.kind in "iub" else X.copy()
+
+
 class ZeroToOneNormalization(Normalization):
     def __init__(self, xl=None, xu=None) -> None:
         super().__init__()
@@ -72,8 +78,8 @@ class ZeroToOneNormalization(Normalization):
         if X is None or (self.xl is None and self.xu is None):
             return X
 
-        # simple copy the input
-        N = np.copy(X)
+        # copy the input, the result must be able to hold fractions
+        N = _copy_as_inexact(X)
 
         # normalize between zero and one if neither of them is nan
         N[..., self.neither_nan] = (X[..., self.neither_nan] - self.xl[self.neither_nan]) / (
@@ -93,7 +99,7 @@ class ZeroToOneNormalization(Normalization):
         xl, xu, xl_only, xu_only = self.xl, self.xu, self.xl_only, self.xu_only
         neither_nan = self.neither_nan
 
-        X = N.copy()
+        X = _copy_as_inexact(N)
         X[..., neither_nan] = xl[neither_nan] + N[..., neither_nan] * (xu[neither_nan] - xl[neither_nan])
 
         X[..., xl_only] = N[..., xl_only] + xl[xl_only]

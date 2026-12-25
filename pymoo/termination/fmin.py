@@ -13,5 +13,10 @@ class MinimumFunctionValueTermination(Termination):
 
         if not any(opt.get("feas")):
             return 0.0
-        else:
-            return self.fmin / opt.get("F").min()
+
+        f = opt.get("F").min()
+        if f <= self.fmin:
+            return 1.0
+
+        # fmin / f is not a progress if the target is zero or negative
+        return 1.0 / (1.0 + (f - self.fmin))

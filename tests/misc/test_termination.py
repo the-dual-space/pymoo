@@ -1,13 +1,17 @@
 import numpy as np
+import pytest
 
 from pymoo.algorithms.soo.nonconvex.ga import GA
-from pymoo.core.problem import ElementwiseProblem
+from pymoo.core.problem import ElementwiseProblem, Problem
+from pymoo.core.termination import TerminateIfAny
 from pymoo.operators.crossover.sbx import SBX
 from pymoo.operators.mutation.pm import PM
 from pymoo.operators.repair.rounding import RoundingRepair
 from pymoo.operators.sampling.rnd import IntegerRandomSampling
 from pymoo.optimize import minimize
 from pymoo.termination.default import DefaultSingleObjectiveTermination
+from pymoo.termination.fmin import MinimumFunctionValueTermination
+from pymoo.termination.max_gen import MaximumGenerationTermination
 from pymoo.termination.max_time import TimeBasedTermination
 
 
@@ -126,3 +130,26 @@ def test_default_multi_objective_termination_many_objectives():
 
     result = minimize(problem, NSGA2(pop_size=20), termination, seed=1)
     assert result.F is not None
+
+
+class ShiftedSphere(Problem):
+    """Sphere function whose optimum value is `shift`."""
+
+    def __init__(self, shift):
+        super().__init__(n_var=5, n_obj=1, xl=-5.0, xu=5.0)
+        self.shift = shift
+
+    def _evaluate(self, X, out, *args, **kwargs):
+        out["F"] = (X**2).sum(axis=1, keepdims=True) + self.shift
+
+
+@pytest.mark.parametrize("shift, fmin", [(1.0, 1.05), (0.0, 0.05), (-10.0, -9.95), (-1.0, 0.0), (-1.0, -0.5)])
+def test_minimum_function_value_termination(shift, fmin):
+    # the target has to stop the run for zero and negative values as well
+    n_max_gen = 300
+    termination = TerminateIfAny(MinimumFunctionValueTermination(fmin), MaximumGenerationTermination(n_max_gen))
+
+    res = minimize(ShiftedSphere(shift), GA(pop_size=50), termination, seed=1, verbose=False)
+
+    assert res.F[0] <= fmin
+    assert res.algorithm.n_gen < n_max_gen

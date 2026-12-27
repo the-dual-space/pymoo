@@ -150,8 +150,8 @@ class RMetric(Indicator):
                 translated.extend(pop_t)
 
             # 5. R-Metric Computation
-            target = self._preprocess(data=pf, ref_point=self.ref_points[i], w_point=self.w_points[i])
-            PF = self._trim(pf, target)
+            target = self._preprocess(data=pf, ref_point=self.ref_points[i], w_point=self.w_points[i])[0]
+            PF = self._trim(pf, target, range=self.delta)
             final_PF.extend(PF)
 
         translated = np.array(translated)

@@ -5,7 +5,7 @@ on:
         types: [opened, synchronize, reopened, labeled]
     push:
         branches: [deploy]
-        # Only semver-shaped tags (e.g. 0.6.3, 0.6.3.dev1) can trigger a publish —
+        # Only semver-shaped tags (e.g. 0.6.2.1, 0.6.2.1.dev1) can trigger a publish —
         # a stray tag like `latest` or a typo no longer reaches PyPI. (P-2)
         tags: ["*.*.*"]
     workflow_dispatch:

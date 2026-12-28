@@ -98,7 +98,7 @@ before a CI net repeats the empty-docs incident. Correct order:
 ```
 Batch 0  (same day)   mechanical quick-wins that need no CI net          → see Part 0
 Then     (1–2 wks)    P-1/P-2/P-3 — stand up the CI + docs gate          → Part 2
-Then     (0.6.3)      NB behavior/reliability changes, now CI-validated  → Part 1
+Then     (0.6.2.1)      NB behavior/reliability changes, now CI-validated  → Part 1
 Then     (0.7.0)      B breaking changes, each pre-warned in 0.6.x       → Part 3
 ```
 
@@ -112,7 +112,7 @@ exactly what an untested release gets wrong.
 |---|---|---|
 | **Batch 0** (today) | Mechanical quick-wins, no CI needed | Fixed install extra, fixed docs links, dead code gone. |
 | **0.6.4** *(do first)* | CI + docs gate (P-1…P-5) | Invisible to users; the net that makes everything below safe. |
-| **0.6.3** *(after the net)* | Honesty + reliability (NB-1…NB-14) | New warnings, populated `Result`, hardened data path. |
+| **0.6.2.1** *(after the net)* | Honesty + reliability (NB-1…NB-14) | New warnings, populated `Result`, hardened data path. |
 | **0.7.0** | Warnings → errors; shape contracts (B-1…B-4) | One-time migration, every break pre-warned in 0.6.x. |
 
 > Effort hints below use **S** (≤½ day), **M** (1–3 days), **L** (>3 days) so the
@@ -137,7 +137,7 @@ surface area of the larger releases.
 
 ---
 
-# Part 1 — Non-breaking improvements (target: 0.6.3, **after the CI net lands**)
+# Part 1 — Non-breaking improvements (target: 0.6.2.1, **after the CI net lands**)
 
 No *correct* existing user code changes behavior; users gain clarity, warnings, and
 reliability. New warnings are **soft-breaking** under `-W error` (see definition above).
@@ -167,7 +167,7 @@ else:
 ### ✅ NB-2 — Warn (don't silently return garbage) on bad evaluations (H2)
 **Today:** forgetting `out["F"]` returns `res.F=[inf]`; an infeasible-only problem
 returns `res.X=res.F=None` — both with no signal.
-**Change (0.6.3, non-breaking):** emit a `RuntimeWarning` ("`_evaluate` did not set
+**Change (0.6.2.1, non-breaking):** emit a `RuntimeWarning` ("`_evaluate` did not set
 `out['F']`" / "No feasible solution found; returning least-infeasible") and set
 `res.message`. Keep returning the same object for now.
 **0.7.0 (breaking, see B-1):** unset required `out["F"]` becomes a hard error.
@@ -176,7 +176,7 @@ returns `res.X=res.F=None` — both with no signal.
 ### ✅ NB-3 — Validate `Problem.__init__`, but warn instead of assert (H2)
 **Today:** inverted bounds → message-less `AssertionError` deep in sampling;
 `len(xl) != n_var` → cryptic broadcast error later; NaN objectives flow silently.
-**Change (0.6.3):** check `xl <= xu`, `len(xl)==len(xu)==n_var`, and NaN objectives at
+**Change (0.6.2.1):** check `xl <= xu`, `len(xl)==len(xu)==n_var`, and NaN objectives at
 construction; emit a clear `UserWarning` naming the offending indices. (Promote to
 `ValueError` in 0.7.0 — B-2.)
 **Why non-breaking:** code with valid problems is unaffected; code with invalid bounds
@@ -310,7 +310,7 @@ not a migration strategy.
 These don't touch the API at all, but they are the **most important and most
 time-consuming** items, and the whole plan depends on them: they stop broken releases
 (like the empty-docs deploy) from reaching users, and they are the net that makes the
-0.6.3 behavior changes safe to ship. **This is the real critical path** — budget for it
+0.6.2.1 behavior changes safe to ship. **This is the real critical path** — budget for it
 as the multi-week item, not a "polish" afterthought.
 
 ### ✅ P-1 — Make CI the real gate (C1, H6) ⭐ highest overall ROI **[L]**
@@ -367,14 +367,14 @@ Stop disabling `name-defined`/`attr-defined`/`arg-type` in `mypy.ini`; turn on
 
 # Part 3 — Breaking changes (target: 0.7.0, each pre-warned in 0.6.x)
 
-Every break here is first shipped as a **warning in 0.6.3** (Part 1), so by 0.7.0 users
+Every break here is first shipped as a **warning in 0.6.2.1** (Part 1), so by 0.7.0 users
 have already seen exactly what to change. Bundle them into one minor release with a
 migration guide.
 
 ### ⬜ B-1 — Hard error on unset required `out["F"]` (was NB-2)
 **Breaking for:** code that (accidentally) never set `out["F"]` and silently got `[inf]`.
 That code was already broken; it now fails loudly.
-**Migration:** set `out["F"]` in `_evaluate` (the warning in 0.6.3 names the exact problem).
+**Migration:** set `out["F"]` in `_evaluate` (the warning in 0.6.2.1 names the exact problem).
 ```python
 # Before (silently "worked", returned inf):
 def _evaluate(self, x, out, *a, **k):
@@ -388,7 +388,7 @@ def _evaluate(self, x, out, *a, **k):
 ### ⬜ B-2 — `Problem.__init__` raises `ValueError` on invalid bounds/dims (was NB-3)
 **Breaking for:** code constructing problems with `xl>xu` or mismatched bound lengths —
 again, already-crashing code, now caught earlier with a clear message.
-**Migration:** fix the bounds; the 0.6.3 warning already pinpointed the indices.
+**Migration:** fix the bounds; the 0.6.2.1 warning already pinpointed the indices.
 
 ### ⬜ B-3 — Remove the `n_constr` alias (was NB-10)
 **Breaking for:** pre-0.6 code still passing `n_constr=`.
@@ -398,7 +398,7 @@ warning flagged call sites — but because `DeprecationWarning` is hidden by def
 
 ### ⬜ B-4 — Consistent result shapes (M3) — **opt-in first, default later**
 This is the most user-visible shape change, so stage it carefully:
-- **0.6.3 (non-breaking):** document the current SOO(1-D)/MOO(2-D) contract; add an
+- **0.6.2.1 (non-breaking):** document the current SOO(1-D)/MOO(2-D) contract; add an
   opt-in `minimize(..., return_2d=True)` (or a `res.opt`/`res.X2d` accessor) that always
   returns 2-D `X`/`F`.
 - **0.7.0 (breaking):** make 2-D the default; provide `res.best` (or scalar accessors)
@@ -421,7 +421,7 @@ What a framework user actually feels, in order of impact:
 
 1. **"My results were silently wrong/garbage" → loud, actionable errors.**
    Unset `out["F"]`, infeasible problems, inverted bounds, NaN objectives, missing seed
-   — all now warn (0.6.3) then error (0.7.0) at the point of the mistake instead of
+   — all now warn (0.6.2.1) then error (0.7.0) at the point of the mistake instead of
    producing `inf`/`None`/cryptic deep-stack tracebacks.
 2. **"`res.success` was useless" → an honest Result.** `success`/`message` populated;
    no-feasible-solution is stated, not a bare `None`.
@@ -443,16 +443,16 @@ What a framework user actually feels, in order of impact:
 ## The five highest-leverage moves (if you do nothing else)
 
 These are ranked by **leverage, not release bucket** — they intentionally span Batch 0,
-0.6.4, and 0.6.3. Do them in the execution order above (quick-wins → CI net → behavior),
+0.6.4, and 0.6.2.1. Do them in the execution order above (quick-wins → CI net → behavior),
 but if you only have appetite for five threads, these are them:
 
 1. **P-1 + P-2 + P-3** *(0.6.4 — do first)* — make CI the real gate (**incl. installing
    `pyclawd` so golden isn't a no-op**), gate the publish on tests + tag/version, add the
    docs empty/truncated-page guardrail. *Stops broken releases at the source; everything
    else is unsafe to ship without it.*
-2. **NB-8** *(0.6.3)* — harden `remote.py` (user cache, atomic, timeout, **committed**
+2. **NB-8** *(0.6.2.1)* — harden `remote.py` (user cache, atomic, timeout, **committed**
    checksum, offline prefetch). *Biggest reliability + integrity win.*
-3. **NB-1 + NB-2** *(0.6.3)* — honest `Result` (without the `None`→`False` foot-gun) +
+3. **NB-1 + NB-2** *(0.6.2.1)* — honest `Result` (without the `None`→`False` foot-gun) +
    warn-then-error on bad evaluations. *Kills the worst "silently wrong" failure mode.*
 4. **NB-3 → B-2** — validate `Problem.__init__`. *Turns the most common beginner
    mistakes into clear messages.*
@@ -468,7 +468,7 @@ The council's Expansionist surfaced structural moves that would subsume several 
 at once. They are **deliberately not** in the breaking/non-breaking plan above: each is
 a large, low-reversibility rewrite with a worse completion base-rate than the targeted
 fixes, and bundling them would sink the quick wins. Capture them as separate design
-proposals, decide independently, and do **not** let them block 0.6.3/0.6.4:
+proposals, decide independently, and do **not** let them block 0.6.2.1/0.6.4:
 
 - **`Problem` as a validated spec** (pydantic-v2 / `@dataclass` + field validators, à la
   scikit-learn's `check_estimator`) — would subsume the `__init__` validation (NB-3/B-2),

@@ -63,7 +63,7 @@ Everything below is either downstream of that, or independent correctness/UX deb
   (`if: startsWith(github.ref, 'refs/tags/')`) with **no test suite** in front of it
   — the only gate is the cibuildwheel `is_compiled()` smoke check (`build.yml:72-73`).
 - Tags are lightweight; the package version is `dynamic` from `pymoo/version.py`, so
-  the tag name and the published version are independent. Tagging `0.6.3` while
+  the tag name and the published version are independent. Tagging `0.6.2.1` while
   `version.py` still says `0.6.2` republishes the wrong number.
 - **Why it matters:** a single mistaken `git push <tag>` can publish an untested or
   mislabeled wheel to PyPI. Everything that proves correctness is human-dependent.

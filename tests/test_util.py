@@ -1,4 +1,5 @@
 import os
+import urllib.error
 from os.path import dirname, join
 from pathlib import Path
 
@@ -23,8 +24,10 @@ NO_INIT = ["__init__.py"]
 def load_to_test_resource(*args, to=None, **kwargs):
     try:
         return Remote.get_instance().load("tests", *args, to=to, **kwargs)
-    except:
-        return None
+    except OSError as e:
+        if isinstance(e.__cause__, urllib.error.HTTPError) and e.__cause__.code == 404:
+            return None
+        raise
 
 
 def files_from_folder(folder, regex='**/*.py', skip=[]):

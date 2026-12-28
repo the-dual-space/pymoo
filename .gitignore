@@ -161,3 +161,4 @@ uv.lock
 
 # felix-loop bookkeeping (not committed)
 .claude/loop/
+.pymoo-data

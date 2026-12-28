@@ -12,6 +12,9 @@ concurrency:
   group: nightly
   cancel-in-progress: false
 
+env:
+  PYMOO_DATA_DIR: ${{ github.workspace }}/.pymoo-data
+
 jobs:
   changed:
     name: any commit in the last 24h?
@@ -49,6 +52,12 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
+      - name: Restore test and reference data
+        uses: actions/cache@v6
+        with:
+          path: .pymoo-data
+          key: pymoo-data-${{ github.run_id }}
+          restore-keys: pymoo-data-
       - name: Install pymoo (compiled) + deps
         run: |
           pip install --upgrade pip "setuptools>=77" "Cython>=0.29" "numpy>=2.0.0"
@@ -80,6 +89,12 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
+      - name: Restore test and reference data
+        uses: actions/cache@v6
+        with:
+          path: .pymoo-data
+          key: pymoo-data-${{ github.run_id }}
+          restore-keys: pymoo-data-
       - uses: astral-sh/setup-uv@v7
       - name: System deps
         run: sudo apt-get update && sudo apt-get install -y pandoc xvfb

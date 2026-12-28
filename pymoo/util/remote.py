@@ -3,6 +3,8 @@
 import json
 import os
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from os.path import abspath, dirname, exists, join
 
@@ -13,6 +15,17 @@ from pymoo.config import Config
 
 # seconds to wait for the data server before giving up (override via env)
 DOWNLOAD_TIMEOUT = float(os.environ.get("PYMOO_DATA_TIMEOUT", "30"))
+
+# attempts per file, with an exponentially growing pause in between (override via env)
+DOWNLOAD_ATTEMPTS = int(os.environ.get("PYMOO_DATA_ATTEMPTS", "4"))
+DOWNLOAD_BACKOFF = 1.0
+
+
+def _is_transient(error: Exception) -> bool:
+    """Whether a failed download is worth retrying (network trouble, throttling, server error)."""
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code == 429 or error.code >= 500
+    return isinstance(error, (urllib.error.URLError, TimeoutError, ConnectionError))
 
 
 def _user_cache_dir() -> str:
@@ -75,8 +88,17 @@ class Remote:
         tmp_fd, tmp = tempfile.mkstemp(dir=dirname(dest), suffix=".part")
         os.close(tmp_fd)
         try:
-            with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT) as resp:
-                data = resp.read()
+            attempt = 0
+            while True:
+                attempt += 1
+                try:
+                    with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT) as resp:
+                        data = resp.read()
+                    break
+                except Exception as e:
+                    if attempt >= DOWNLOAD_ATTEMPTS or not _is_transient(e):
+                        raise
+                    time.sleep(DOWNLOAD_BACKOFF * 2 ** (attempt - 1))
             with open(tmp, "wb") as out:
                 out.write(data)
             os.replace(tmp, dest)  # atomic on the same filesystem

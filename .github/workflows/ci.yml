@@ -15,6 +15,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PYMOO_DATA_DIR: ${{ github.workspace }}/.pymoo-data
+
 jobs:
   gate:
     name: full gate (3.12, ubuntu)
@@ -27,6 +30,12 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
+      - name: Restore test and reference data
+        uses: actions/cache@v6
+        with:
+          path: .pymoo-data
+          key: pymoo-data-${{ github.run_id }}
+          restore-keys: pymoo-data-
       - uses: astral-sh/setup-uv@v7
       - name: System deps (docs + headless examples)
         run: sudo apt-get update && sudo apt-get install -y pandoc xvfb

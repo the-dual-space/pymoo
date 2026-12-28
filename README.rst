@@ -1,7 +1,7 @@
 
 
-.. |python| image:: https://img.shields.io/badge/python-3.10-blue.svg
-   :alt: python 3.10
+.. |python| image:: https://img.shields.io/badge/python-3.11-blue.svg
+   :alt: python 3.11
 
 .. |license| image:: https://img.shields.io/badge/license-apache-orange.svg
    :alt: license apache

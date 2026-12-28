@@ -40,7 +40,7 @@ kernelspec:
 #### 0.6.2.1 [[Documentation](http://archive.pymoo.org/0.6.2.1/)]
 
 - New algorithms: MDE (multi-population based differential evolution), MO-CMA-ES and COMO-CMA-ES (multi-objective CMA-ES); anytime performance assessment (attainment curve, ERT, ECDF) for indicators
-- Python 3.15 support (wheels built with cibuildwheel 4.4); `tqdm` replaces `alive-progress` for progress bars
+- Dropped Python 3.10 (end of life; `requires-python >= 3.11`). Python 3.15 support (wheels built with cibuildwheel 4.4); `tqdm` replaces `alive-progress` for progress bars
 - Changed results: `SBX` no longer undoes the child-to-parent mapping with a second parent-order swap, so `prob_bin` now acts as documented. The default `prob_bin=0.5` has the same distribution, but seeded runs of every algorithm that uses SBX give different results (#833)
 - Changed results: `InversionMutation` applied `prob` twice (probability `prob**2`); it now applies it once. The default `prob=1.0` is unaffected, but seeded runs with `prob < 1` differ (#851)
 - Changed results: corrected Pareto fronts and sets of DTLZ7 (2 or 4+ objectives), WFG2, Himmelblau and Pressure Vessel, so IGD values computed against them change (#845)

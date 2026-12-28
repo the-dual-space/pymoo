@@ -52,7 +52,7 @@ jobs:
             fail-fast: false
             matrix:
                 os: [windows-latest, ubuntu-latest, ubuntu-24.04-arm]
-                python: [310, 311, 312, 313, 314, 315]
+                python: [311, 312, 313, 314, 315]
                 arch: [auto64]
                 build: ["cp"]
                 include:

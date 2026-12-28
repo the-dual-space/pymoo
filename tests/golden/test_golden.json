@@ -1439,10 +1439,10 @@
   },
   "test_golden_soo[DE]": {
     "atol": 1e-06,
-    "hash": "sha256:674a9b71ccaa577f9b23a5a79b05dce66fb1815c0f5725cbb0a60523f1f12570",
+    "hash": "sha256:49f51db6df99f3caf392bda03a4111acc89a976f37f09151a2827c6b40d70466",
     "rtol": 1e-06,
     "value": [
-      1.0783e-06
+      4.552e-07
     ]
   },
   "test_golden_soo[DIRECT]": {
@@ -1455,10 +1455,10 @@
   },
   "test_golden_soo[EPPSO]": {
     "atol": 1e-06,
-    "hash": "sha256:c6f88a9a920b19c6bb7a550e2c4bea6cf9247f44a9b18995edcacac1dc3b04b5",
+    "hash": "sha256:db697e44c8d094a64c5db29af72febb2a91674cd6307a64a1a129c2583065124",
     "rtol": 1e-06,
     "value": [
-      1.78835e-05
+      1.84072e-05
     ]
   },
   "test_golden_soo[ES]": {

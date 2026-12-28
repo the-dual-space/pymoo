@@ -57,8 +57,8 @@ jobs:
                 build: ["cp"]
                 include:
                     # GitHub's macOS arm64 runners are scarce: build every Python in one
-                    # universal2 job instead of one job per version and architecture.
-                    - os: macos-latest
+                    # universal2 job on the separate Intel runner pool, cross-compiling arm64.
+                    - os: macos-15-intel
                       python: ""
                       arch: universal2
                       build: "cp"

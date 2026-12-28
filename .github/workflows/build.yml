@@ -51,17 +51,17 @@ jobs:
             # Ensure that a wheel builder finishes even if another fails
             fail-fast: false
             matrix:
-                os: [windows-latest, ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+                os: [windows-latest, ubuntu-latest, ubuntu-24.04-arm]
                 python: [310, 311, 312, 313, 314, 315]
-                arch: [auto64, universal2]
+                arch: [auto64]
                 build: ["cp"]
-                exclude:
-                    - os: ubuntu-latest
+                include:
+                    # GitHub's macOS arm64 runners are scarce: build every Python in one
+                    # universal2 job instead of one job per version and architecture.
+                    - os: macos-latest
+                      python: ""
                       arch: universal2
-                    - os: ubuntu-24.04-arm
-                      arch: universal2
-                    - os: windows-latest
-                      arch: universal2
+                      build: "cp"
         steps:
             - uses: actions/checkout@v7
             - uses: astral-sh/setup-uv@v7

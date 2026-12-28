@@ -34,10 +34,10 @@ kernelspec:
 ```{raw-cell}
 :raw_mimetype: text/restructuredtext
 
-.. _version_0_6_3:
+.. _version_0_6_2_1:
 ```
 
-#### 0.6.3 [[Documentation](http://archive.pymoo.org/0.6.3/)]
+#### 0.6.2.1 [[Documentation](http://archive.pymoo.org/0.6.2.1/)]
 
 - New algorithms: MDE (multi-population based differential evolution), MO-CMA-ES and COMO-CMA-ES (multi-objective CMA-ES); anytime performance assessment (attainment curve, ERT, ECDF) for indicators
 - Python 3.15 support (wheels built with cibuildwheel 4.4); `tqdm` replaces `alive-progress` for progress bars

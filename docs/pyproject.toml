@@ -7,7 +7,7 @@ name = "pymoo-docs"
 version = "0.1.0"
 description = "Documentation builder for pymoo"
 authors = [
-    {name = "Julian Blank", email = "blankjul@msu.edu"}
+    {name = "Julian Blank", email = "blankjul@outlook.com"}
 ]
 readme = "README.md"
 requires-python = ">=3.9"
@@ -53,6 +53,7 @@ dependencies = [
     "joblib",
     "dask[distributed]",
     "cma",   # algorithms/soo/cmaes
+    "comocma",   # algorithms/moo/como_cmaes
     "jax",   # parallelization/gpu, gradients/index
 
     # Visualization

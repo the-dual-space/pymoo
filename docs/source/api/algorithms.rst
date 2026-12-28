@@ -135,3 +135,9 @@ Multi-objective
 
 .. autoclass:: pymoo.algorithms.moo.omni.OmniOptimizer
     :noindex:
+
+.. autoclass:: pymoo.algorithms.moo.mocmaes.MOCMAES
+    :noindex:
+
+.. autoclass:: pymoo.algorithms.moo.como_cmaes.COMOCMAES
+    :noindex:

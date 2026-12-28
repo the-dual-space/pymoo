@@ -56,6 +56,8 @@ kernelspec:
    moo/sms
    moo/spea2
    moo/omni
+   moo/mocmaes
+   moo/como_cmaes
    moo/dnsga2
    moo/kgb
    moo/pinsga2

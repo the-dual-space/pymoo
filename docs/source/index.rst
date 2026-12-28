@@ -12,7 +12,7 @@
 
 .. |blankjul| raw:: html
 
-   <a href="http://julianblank.com" target="_blank">Julian Blank</a>
+   <a href="https://thedualspace.com/" target="_blank">Julian Blank</a>
 
 .. |kdeb| raw:: html
 
@@ -206,6 +206,6 @@ Content
 Contact
 ********************************************************************************
 
-| `Julian Blank <http://julianblank.com>`_  
+| `Julian Blank <https://thedualspace.com/>`_  
 | (blankjul [at] outlook.com)
 

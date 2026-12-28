@@ -39,13 +39,13 @@ kernelspec:
 
 #### 0.6.2.1 [[Documentation](http://archive.pymoo.org/0.6.2.1/)]
 
-- New algorithms: MDE (multi-population based differential evolution), MO-CMA-ES and COMO-CMA-ES (multi-objective CMA-ES); anytime performance assessment (attainment curve, ERT, ECDF) for indicators
-- Dropped Python 3.10 (end of life; `requires-python >= 3.11`). Python 3.15 support (wheels built with cibuildwheel 4.4); `tqdm` replaces `alive-progress` for progress bars
+- New algorithms: MDE (multi-population based differential evolution, #824), MO-CMA-ES and COMO-CMA-ES (multi-objective CMA-ES); anytime performance assessment (attainment curve, ERT, ECDF) for indicators
+- Dropped Python 3.10 (end of life; `requires-python >= 3.11`, #855). Python 3.15 support (wheels built with cibuildwheel 4.4, #842); `tqdm` replaces `alive-progress` for progress bars (#822)
 - Changed results: `SBX` no longer undoes the child-to-parent mapping with a second parent-order swap, so `prob_bin` now acts as documented. The default `prob_bin=0.5` has the same distribution, but seeded runs of every algorithm that uses SBX give different results (#833)
 - Changed results: `InversionMutation` applied `prob` twice (probability `prob**2`); it now applies it once. The default `prob=1.0` is unaffected, but seeded runs with `prob < 1` differ (#851)
 - Changed results: corrected Pareto fronts and sets of DTLZ7 (2 or 4+ objectives), WFG2, Himmelblau and Pressure Vessel, so IGD values computed against them change (#845)
 - Breaking: `COMOCMAES` requires an explicit bi-objective `reference_point` (for example `[1.1, 1.1]` on ZDT1-3) and rejects constrained problems; the far-away default made kernels stall (#811)
-- Fixed `NonDominatedSorting` ignoring `epsilon` (#838), `HighTradeoffPoints` ignoring its `epsilon` radius, `PseudoWeights` returning NaN for a constant objective, `Spacing` crashing on a single point, `RVEA` arccos domain errors, `MOPSO-CD` personal-best tie-break, `RMetric` ignoring `delta` (#847), `MinimumFunctionValueTermination` for zero and negative targets, and `ZeroToOneNormalization` truncating integer input (#848)
+- Fixed `NonDominatedSorting` ignoring `epsilon` (#838), `HighTradeoffPoints` ignoring its `epsilon` radius (#844), `PseudoWeights` returning NaN for a constant objective (#840), `Spacing` crashing on a single point (#830), `RVEA` arccos domain errors (#828), `MOPSO-CD` personal-best tie-break (#835), `RMetric` ignoring `delta` (#847), `MinimumFunctionValueTermination` for zero and negative targets (#846), and `ZeroToOneNormalization` truncating integer input (#848)
 - Fixed `random_state` not being forwarded to archive truncation and SRES/DIRECT survival (#829); stable sorts where tie order affects survival, so results no longer differ across CPU architectures; seed 0 for `CMAES`; AGE-MOEA front scoring; tournament comparison in `comp_by_cv_and_fitness`; radial visualization helpers drawing on the given axes (#836)
 
 ```{raw-cell}

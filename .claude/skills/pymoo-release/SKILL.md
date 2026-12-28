@@ -80,7 +80,7 @@ real `x.y.z` stays unused on TestPyPI.
 
 `pymoo/version.py` is the ONLY place — `pyproject.toml` is `dynamic = ["version"]`
 reading `pymoo.version.__version__`, and `docs/conf.py` reads it too. Supported
-Pythons **3.10–3.14** (`requires-python`, classifiers, and the build matrix match).
+Pythons **3.10–3.15** (`requires-python`, classifiers, and the build matrix match).
 
 ```python
 # pymoo/version.py

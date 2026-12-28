@@ -37,14 +37,14 @@ kernelspec:
 .. _version_0_6_3:
 ```
 
-#### 0.6.3
+#### 0.6.3 [[Documentation](http://archive.pymoo.org/0.6.3/)]
 
 - New algorithms: MDE (multi-population based differential evolution), MO-CMA-ES and COMO-CMA-ES (multi-objective CMA-ES); anytime performance assessment (attainment curve, ERT, ECDF) for indicators
 - Python 3.15 support (wheels built with cibuildwheel 4.4); `tqdm` replaces `alive-progress` for progress bars
-- **Changed results:** `SBX` no longer undoes the child-to-parent mapping with a second parent-order swap, so `prob_bin` now acts as documented. The default `prob_bin=0.5` has the same distribution, but seeded runs of every algorithm that uses SBX give different results (#833)
-- **Changed results:** `InversionMutation` applied `prob` twice (probability `prob**2`); it now applies it once. The default `prob=1.0` is unaffected, but seeded runs with `prob < 1` differ (#851)
-- **Changed results:** corrected Pareto fronts and sets of DTLZ7 (2 or 4+ objectives), WFG2, Himmelblau and Pressure Vessel, so IGD values computed against them change (#845)
-- **Breaking:** `COMOCMAES` requires an explicit bi-objective `reference_point` (for example `[1.1, 1.1]` on ZDT1-3) and rejects constrained problems; the far-away default made kernels stall (#811)
+- Changed results: `SBX` no longer undoes the child-to-parent mapping with a second parent-order swap, so `prob_bin` now acts as documented. The default `prob_bin=0.5` has the same distribution, but seeded runs of every algorithm that uses SBX give different results (#833)
+- Changed results: `InversionMutation` applied `prob` twice (probability `prob**2`); it now applies it once. The default `prob=1.0` is unaffected, but seeded runs with `prob < 1` differ (#851)
+- Changed results: corrected Pareto fronts and sets of DTLZ7 (2 or 4+ objectives), WFG2, Himmelblau and Pressure Vessel, so IGD values computed against them change (#845)
+- Breaking: `COMOCMAES` requires an explicit bi-objective `reference_point` (for example `[1.1, 1.1]` on ZDT1-3) and rejects constrained problems; the far-away default made kernels stall (#811)
 - Fixed `NonDominatedSorting` ignoring `epsilon` (#838), `HighTradeoffPoints` ignoring its `epsilon` radius, `PseudoWeights` returning NaN for a constant objective, `Spacing` crashing on a single point, `RVEA` arccos domain errors, `MOPSO-CD` personal-best tie-break, `RMetric` ignoring `delta` (#847), `MinimumFunctionValueTermination` for zero and negative targets, and `ZeroToOneNormalization` truncating integer input (#848)
 - Fixed `random_state` not being forwarded to archive truncation and SRES/DIRECT survival (#829); stable sorts where tie order affects survival, so results no longer differ across CPU architectures; seed 0 for `CMAES`; AGE-MOEA front scoring; tournament comparison in `comp_by_cv_and_fitness`; radial visualization helpers drawing on the given axes (#836)
 

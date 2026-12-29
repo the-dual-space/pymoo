@@ -136,7 +136,8 @@ class APDSurvival(Survival):
 
     def adapt(self):
         if self.nadir is not None:
-            self.V = calc_V(calc_V(self.ref_dirs) * (self.nadir - self.ideal))
+            scale = np.maximum(self.nadir - self.ideal, 1e-12)
+            self.V = calc_V(calc_V(self.ref_dirs) * scale)
             self.gamma = calc_gamma(self.V)
 
     def _do(

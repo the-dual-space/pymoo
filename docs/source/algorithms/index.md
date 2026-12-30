@@ -28,6 +28,7 @@ kernelspec:
 
    initialization
    usage
+   choosing
    list
    hyperparameters
    soo/ga

@@ -643,6 +643,27 @@ def _build(app: Sphinx) -> None:
         head = f"# pymoo {app.config.release}: {title}\n\n{note} Index of all pages: {base}llms.txt\n"
         return head + "".join(f"\n\n---\n\n{pages[d]}" for d in docs if d in pages)
 
+    def parts(stem: str, docs: list[str], title: str, note: str) -> dict[str, str]:
+        """Numbered parts of about `llms_part_chars` characters, cut between pages, linking to each other."""
+        chunks: list[list[str]] = [[]]
+        size = 0
+        for doc in docs:
+            if chunks[-1] and size + len(pages[doc]) > app.config.llms_part_chars:
+                chunks.append([])
+                size = 0
+            chunks[-1].append(doc)
+            size += len(pages[doc])
+        if len(chunks) > 1 and sum(len(pages[d]) for d in chunks[-1]) < app.config.llms_part_chars // 4:
+            chunks[-2].extend(chunks.pop())
+        result = {}
+        for i, chunk in enumerate(chunks, 1):
+            name = f"{stem}-{i}.txt"
+            prev = f" Previous: {base}{stem}-{i - 1}.txt." if i > 1 else ""
+            nxt = f" Next: {base}{stem}-{i + 1}.txt." if i < len(chunks) else " This is the last part."
+            text = combine(chunk, f"{title}, part {i} of {len(chunks)}", note + prev + nxt)
+            result[name] = text
+        return result
+
     ordered = [(top, [d for d in docs if d in pages]) for top, docs in _ordered_docs(app)]
     all_docs = [d for _, docs in ordered for d in docs]
 
@@ -680,9 +701,31 @@ def _build(app: Sphinx) -> None:
         "Everything (large)",
     )
 
+    # numbered parts of every file that is larger than one part, so it can be read in order
+    section_docs = {f"llms-{t.split('/')[0].replace('_', '-')}.txt": (t, d) for t, d in ordered if t}
+    part_files: dict[str, list[str]] = {}
+    for name in [
+        n for n, (text, _) in files.items() if len(text) > app.config.llms_part_chars and n != "llms-core.txt"
+    ]:
+        stem = name[: -len(".txt")]
+        if name == "llms-full.txt":
+            docs, title = all_docs, "complete documentation"
+        else:
+            top, docs = section_docs[name]
+            title = titles[top].astext() if top in titles else stem
+        made = parts(stem, docs, title, "Every page of this file, complete.")
+        part_files[name] = list(made)
+        files.update({n: (text, "") for n, text in made.items()})
+
     listing = ["\n## Combined files\n"]
     for name, (text, summary) in files.items():
-        listing.append(f"- [{name}]({base}{name}): {summary}, about {len(text) // 4000}k tokens")
+        if not summary:
+            continue
+        line = f"- [{name}]({base}{name}): {summary}, about {len(text) // 4000}k tokens"
+        if name in part_files:
+            links = ", ".join(f"[{i}]({base}{part})" for i, part in enumerate(part_files[name], 1))
+            line += f"; also in {len(part_files[name])} parts of about {app.config.llms_part_chars // 4000}k tokens: {links}"
+        listing.append(line)
     lines[listing_at:listing_at] = listing
     if optional_entries:
         lines.append("\n## Optional\n")
@@ -704,6 +747,7 @@ def setup(app: Sphinx) -> dict[str, object]:
     app.add_config_value("llms_full_excerpts", {}, "html")
     app.add_config_value("llms_optional", [], "html")
     app.add_config_value("llms_section_min_chars", 8000, "html")
+    app.add_config_value("llms_part_chars", 120000, "html")
     app.add_config_value("llms_full_max_chars", 100000, "html")
     app.connect("build-finished", build_llms_txt, priority=900)
     return {"version": "2.0", "parallel_read_safe": True, "parallel_write_safe": True}

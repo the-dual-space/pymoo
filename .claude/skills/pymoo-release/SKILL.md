@@ -109,8 +109,14 @@ entries):
 - `versions.md` is a jupytext source → `pyclawd docs exec versions` (or a full
   `pyclawd docs build`) regenerates the notebook before render.
 
-**Homepage news** (optional): prepend to `docs/source/news.rst` (full list) and
-`docs/source/news_current.rst` (homepage block — keep the latest ~3).
+**Homepage news (required, do not skip):** every release gets a news item. It was
+forgotten for 0.6.2.1 and had to be added after the fact. Prepend one paragraph,
+dated the day it is released, to `docs/source/news.rst` (full list) and
+`docs/source/news_current.rst` (homepage block, keep the latest 3 and drop the
+oldest). Match the previous entry: bold date, one or two sentences on what is new
+and what changes for users, then `(:ref:`Release Notes<version_x_y_z>`)` pointing
+at the anchor in `versions.md`. Write it in the same commit as the changelog, so
+the §8 docs deploy publishes it.
 
 ---
 
@@ -217,7 +223,7 @@ pure-python fallback).
 - [ ] `pyclawd check` / `golden` / examples / docs build green
 - [ ] (optional) TestPyPI dry-run with `x.y.z.devN` verified
 - [ ] `pymoo/version.py` → `x.y.z`
-- [ ] Changelog in `versions.md` (+ news)
+- [ ] Changelog in `versions.md` **and** the news item in `news.rst` + `news_current.rst`
 - [ ] Commit `VERSION x.y.z` pushed to `main`
 - [ ] Tag `x.y.z` pushed → Build run → approve `pypi` → on PyPI (200)
 - [ ] GitHub Release `VERSION x.y.z` (Latest)

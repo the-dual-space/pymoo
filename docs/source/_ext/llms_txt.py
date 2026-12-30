@@ -58,6 +58,7 @@ OBJECT_REPR = re.compile(r"^\s*<[\w.]+ (?:object )?at 0x[0-9a-f]+>\s*$")
 MEMORY_ADDRESS = re.compile(r" at 0x[0-9a-f]+")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 META_BLOCK = re.compile(r"^\.\. meta::\n(?:[ \t]+.*\n?)+", re.MULTILINE)
+CITE_TEXT = re.compile(r"<cite[^>]*>(.+?)</cite>", re.DOTALL)
 CITE = re.compile(r"<cite data-cite=\"([^\"]*)\"></cite>")
 IMG = re.compile(r"<img[^>]*?src=\"([^\"]*)\"[^>]*>")
 DIV = re.compile(r"</?div[^>]*>")
@@ -124,8 +125,9 @@ def _fix_links(text: str, page_url: str) -> str:
         if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith("#"):
             return match.group(0)
         path, _, anchor = target.partition("#")
-        if path.endswith(".ipynb"):
-            path = path[: -len(".ipynb")] + ".md"
+        for suffix in (".ipynb", ".rst"):
+            if path.endswith(suffix):
+                path = path[: -len(suffix)] + ".md"
         return f"{label}({urljoin(page_url, path)}{'#' + anchor if anchor else ''})"
 
     return MD_LINK.sub(fix, text)
@@ -165,7 +167,9 @@ def _signature(name: str, obj: object) -> str:
         text = param.name
         if param.default is not inspect.Parameter.empty:
             default = repr(param.default)
-            if DEFAULT_REPR.search(default):
+            if inspect.isfunction(param.default):
+                default = param.default.__name__
+            elif DEFAULT_REPR.search(default):
                 default = f"{type(param.default).__name__}(...)"
             text += f"={default[:60]}"
         params.append(text)
@@ -383,6 +387,7 @@ def _markdown_cell(source: str, cited: set[str]) -> str:
         return "[" + ", ".join(keys) + "]"
 
     source = CITE.sub(cite, source)
+    source = CITE_TEXT.sub(lambda m: m.group(1).strip(), source)
     source = IMG.sub(lambda m: f"![figure]({m.group(1)})", source)
     source = LATEX_SPACER.sub(r"\\\\", source)
     return DIV.sub("", source).strip()

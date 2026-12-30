@@ -559,7 +559,7 @@ def _write_pages(app: Sphinx, base: str) -> dict[str, str]:
     pages: dict[str, str] = {}
     for doc, title_node in app.env.titles.items():
         title = title_node.astext()
-        if doc in SKIP or title == "<no title>":
+        if doc in SKIP or doc == app.config.root_doc or title == "<no title>":
             continue
         url = f"{base}{doc}.html"
         notebook = outdir / f"{doc}.ipynb"
@@ -580,6 +580,37 @@ def _write_pages(app: Sphinx, base: str) -> dict[str, str]:
         (outdir / f"{doc}.md").write_text(markdown, encoding="utf-8")
         pages[doc] = markdown
     return pages
+
+
+def add_head_links(app: Sphinx, pagename: str, templatename: str, context: dict, doctree: object) -> None:
+    """Make the agent files discoverable from every page and describe the project on the homepage."""
+    if app.builder.format != "html":
+        return
+    base = (app.config.html_baseurl or "").rstrip("/") + "/"
+    tags = [f'<link rel="alternate" type="text/plain" title="llms.txt" href="{base}llms.txt" />']
+    title = app.env.titles.get(pagename)
+    if pagename != app.config.root_doc and pagename not in SKIP and title and title.astext() != "<no title>":
+        tags.append(
+            f'<link rel="alternate" type="text/markdown" title="Markdown version" href="{base}{pagename}.md" />'
+        )
+
+    if pagename == app.config.root_doc:
+        context["pageurl"] = base
+        context["metatags"] = context.get("metatags", "").replace(f"{base}index.html", base)
+        data = {
+            "@context": "https://schema.org",
+            "@type": "SoftwareSourceCode",
+            "name": "pymoo",
+            "description": "Multi-objective optimization in Python: algorithms, test problems, operators, "
+            "performance indicators, visualization and decision making.",
+            "url": base,
+            "codeRepository": "https://github.com/the-dual-space/pymoo",
+            "programmingLanguage": "Python",
+            "license": "https://www.apache.org/licenses/LICENSE-2.0",
+            "version": str(app.config.release),
+        }
+        tags.append('<script type="application/ld+json">' + json.dumps(data) + "</script>")
+    context["metatags"] = context.get("metatags", "") + "\n    " + "\n    ".join(tags)
 
 
 def build_llms_txt(app: Sphinx, exception: Exception | None) -> None:
@@ -754,5 +785,6 @@ def setup(app: Sphinx) -> dict[str, object]:
     app.add_config_value("llms_section_min_chars", 8000, "html")
     app.add_config_value("llms_part_chars", 120000, "html")
     app.add_config_value("llms_full_max_chars", 100000, "html")
+    app.connect("html-page-context", add_head_links, priority=900)
     app.connect("build-finished", build_llms_txt, priority=900)
     return {"version": "2.0", "parallel_read_safe": True, "parallel_write_safe": True}

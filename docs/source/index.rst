@@ -52,6 +52,9 @@ above attempts to compile the modules; however, if unsuccessful, the
 pure python version is installed. More information is available in our
 :ref:`Installation Guide <installation>`.
 
+Using an AI agent? Start with `llms.txt <https://pymoo.org/llms.txt>`__: an index of the documentation as
+Markdown, with a guide to choosing an algorithm and the whole documentation in one file.
+
 
 .. raw:: html
    :file: home/cards.html

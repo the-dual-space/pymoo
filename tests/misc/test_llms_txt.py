@@ -117,3 +117,31 @@ def test_literal_block_and_citation_roles(tmp_path):
 
     assert "[pymoo]" in text
     assert "```\n@ARTICLE{pymoo}\n```" in text
+
+
+def test_decision_guide_only_names_existing_classes():
+    """The hand-written guide must not go stale: every class it names has to exist in pymoo."""
+    import csv
+    import importlib
+    import re
+
+    root = Path(__file__).parents[2] / "docs" / "source" / "algorithms"
+    guide = (root / "choosing.md").read_text(encoding="utf-8")
+    rows = csv.reader((root / "algorithms.csv").read_text(encoding="utf-8").splitlines(), skipinitialspace=True)
+    known = {row[1].strip() for row in rows if len(row) > 1}
+
+    indicators = {
+        "HV": "pymoo.indicators.hv",
+        "IGDPlus": "pymoo.indicators.igd_plus",
+        "IGD": "pymoo.indicators.igd",
+        "GD": "pymoo.indicators.gd",
+        "GDPlus": "pymoo.indicators.gd_plus",
+        "SpacingIndicator": "pymoo.indicators.spacing",
+        "RMetric": "pymoo.indicators.rmetric",
+    }
+    for name, module in indicators.items():
+        assert hasattr(importlib.import_module(module), name), f"{module}.{name} does not exist"
+
+    named = set(re.findall(r"`([A-Z][A-Za-z0-9_]+)`", guide.split("## Cheat Sheet")[0]))
+    unknown = named - known - set(indicators)
+    assert not unknown, f"the guide names classes that are not in algorithms.csv or the indicators: {sorted(unknown)}"

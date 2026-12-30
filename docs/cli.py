@@ -517,19 +517,17 @@ def build_html():
     if proc.returncode != 0:
         sys.exit(proc.returncode)
 
-    # Copy markdown files to build directory (matching original Makefile behavior)
-    print("📋 Copying markdown files...")
+    # The llms_txt extension already wrote clean Markdown (with outputs) for every notebook page.
+    # Only copy a raw source if no generated page exists, never overwrite one.
+    print("📋 Copying markdown files without a generated page...")
     md_files = glob.glob("source/**/*.md", recursive=True)
     for md_file in md_files:
         src_path = Path(md_file)
-        # Remove 'source/' prefix from the path
         rel_path = src_path.relative_to("source")
         dest_path = build_dir / "html" / rel_path
-        
-        # Create destination directory if it doesn't exist
+        if dest_path.exists() and not dest_path.read_text(encoding="utf-8", errors="ignore").startswith("---\njupytext:"):
+            continue
         dest_path.parent.mkdir(parents=True, exist_ok=True)
-        
-        # Copy the file
         shutil.copy2(src_path, dest_path)
         print(f"Copied {md_file} -> {dest_path}")
     

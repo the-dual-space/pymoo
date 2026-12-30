@@ -25,6 +25,8 @@ dependencies = [
     "sphinx-book-theme>=1.0.0,<2.0",
     "sphinxcontrib-bibtex>=1.0.0,<3.0",
     "sphinx-copybutton",
+    "sphinx-sitemap",  # sitemap.xml
+    "sphinxext-opengraph",  # meta description and Open Graph tags
     "numpydoc",
     "wrapt",  # Required by pymoo's Meta classes
     "tqdm",  # Required by pymoo algorithms

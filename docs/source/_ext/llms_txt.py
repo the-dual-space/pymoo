@@ -661,7 +661,12 @@ def _build(app: Sphinx) -> None:
             prev = f" Previous: {base}{stem}-{i - 1}.txt." if i > 1 else ""
             nxt = f" Next: {base}{stem}-{i + 1}.txt." if i < len(chunks) else " This is the last part."
             text = combine(chunk, f"{title}, part {i} of {len(chunks)}", note + prev + nxt)
-            result[name] = text
+            end = (
+                f"Next part: {base}{stem}-{i + 1}.txt"
+                if i < len(chunks)
+                else "This was the last part. Index of all pages: " + base + "llms.txt"
+            )
+            result[name] = f"{text}\n\n---\n\nEnd of part {i} of {len(chunks)}. {end}\n"
         return result
 
     ordered = [(top, [d for d in docs if d in pages]) for top, docs in _ordered_docs(app)]
@@ -704,9 +709,9 @@ def _build(app: Sphinx) -> None:
     # numbered parts of every file that is larger than one part, so it can be read in order
     section_docs = {f"llms-{t.split('/')[0].replace('_', '-')}.txt": (t, d) for t, d in ordered if t}
     part_files: dict[str, list[str]] = {}
-    for name in [
-        n for n, (text, _) in files.items() if len(text) > app.config.llms_part_chars and n != "llms-core.txt"
-    ]:
+    # the full file is paginated when it exceeds one part, a section only when it is much larger than a context
+    limits = {n: app.config.llms_part_chars * (1 if n == "llms-full.txt" else 2) for n in files}
+    for name in [n for n, (text, _) in files.items() if n != "llms-core.txt" and len(text) > limits[n]]:
         stem = name[: -len(".txt")]
         if name == "llms-full.txt":
             docs, title = all_docs, "complete documentation"

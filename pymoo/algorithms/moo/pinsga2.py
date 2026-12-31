@@ -243,6 +243,11 @@ class PINSGA2(GeneticAlgorithm):
 
         F = F[rank == 0]
 
+        # without a feasible solution there is nothing to show to the DM yet
+        if len(F) == 0:
+            self.prev_pop = self.pop
+            return
+
         if self.historical_F is not None:
             self.historical_F = np.vstack((self.historical_F, F))
         else:

@@ -130,6 +130,15 @@ def to_hash(x):
 
 
 class HashDuplicateElimination(DuplicateElimination):
+    """Find duplicates by their hash, without comparing pairs of solutions.
+
+    By default, the individual itself is hashed. `Individual` does not define `__hash__`, so no two individuals are
+    duplicates unless a subclass defines it, for example from a problem-specific ID.
+
+    Args:
+        func: Returns a hashable key for an individual. Individuals with an equal key are duplicates.
+    """
+
     def __init__(self, func=to_hash) -> None:
         super().__init__()
         self.func = func
@@ -139,12 +148,10 @@ class HashDuplicateElimination(DuplicateElimination):
 
         if other is not None:
             for o in other:
-                val = self.func(o)
-                H.add(self.func(val))
+                H.add(self.func(o))
 
         for i, ind in enumerate(pop):
-            val = self.func(ind)
-            h = self.func(val)
+            h = self.func(ind)
 
             if h in H:
                 is_duplicate[i] = True

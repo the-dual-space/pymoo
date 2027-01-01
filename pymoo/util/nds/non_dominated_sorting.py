@@ -48,20 +48,17 @@ class NonDominatedSorting:
                 if n_stop_if_ranked is not None and n_ranked >= n_stop_if_ranked:
                     break
         else:
-            if n_stop_if_ranked is None:
-                n_stop_if_ranked = int(1e8)
-            if n_fronts is None:
-                n_fronts = int(1e8)
             from pymoo.util.nds.fast_non_dominated_sort import fast_non_dominated_sort
 
-            raw = fast_non_dominated_sort(F, dominator=self.dominator, epsilon=self.epsilon, **kwargs)
-            fronts = []
-            n_ranked = 0
-            for front in raw:
-                fronts.append(np.array(front, dtype=int))
-                n_ranked += len(front)
-                if n_ranked >= n_stop_if_ranked:
-                    break
+            raw = fast_non_dominated_sort(
+                F,
+                dominator=self.dominator,
+                epsilon=self.epsilon,
+                n_stop_if_ranked=n_stop_if_ranked,
+                n_fronts=n_fronts,
+                **kwargs,
+            )
+            fronts = [np.array(front, dtype=int) for front in raw]
 
         if only_non_dominated_front:
             return fronts[0] if fronts else np.array([], dtype=int)

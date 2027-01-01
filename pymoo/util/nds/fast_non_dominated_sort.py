@@ -7,18 +7,31 @@ import numpy as np
 from pymoo.util.dominator import Dominator
 
 
-def fast_non_dominated_sort(F: Any, dominator: Any = None, epsilon: Any = None, **kwargs: Any) -> List[List[int]]:
+def fast_non_dominated_sort(
+    F: Any,
+    dominator: Any = None,
+    epsilon: Any = None,
+    *,
+    n_stop_if_ranked: int | None = None,
+    n_fronts: int | None = None,
+    **kwargs: Any,
+) -> List[List[int]]:
     """Perform fast non-dominated sorting on objectives.
 
     Args:
         F: Objective values array.
         dominator: Dominator instance for calculating domination matrix.
         epsilon: Tolerance for the domination relation.
+        n_stop_if_ranked: Stop after a complete front reaches this many ranked points.
+        n_fronts: Maximum number of fronts to return.
         **kwargs: Additional arguments.
 
     Returns:
         List of fronts, each containing indices of non-dominated solutions.
     """
+    if n_fronts is not None and n_fronts <= 0:
+        return []
+
     if dominator is None:
         dominator = Dominator()
 
@@ -62,8 +75,13 @@ def fast_non_dominated_sort(F: Any, dominator: Any = None, epsilon: Any = None, 
     # append the first front to the current front
     fronts.append(current_front)
 
-    # while not all solutions are assigned to a pareto front
+    # Check both limits between fronts so ties are never split.
     while n_ranked < n:
+        if n_fronts is not None and len(fronts) >= n_fronts:
+            break
+        if n_stop_if_ranked is not None and n_ranked >= n_stop_if_ranked:
+            break
+
         next_front = []
 
         # for each individual in the current front

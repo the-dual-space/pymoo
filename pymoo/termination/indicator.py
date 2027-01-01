@@ -41,8 +41,12 @@ class IndicatorTermination(Termination):
 
         # depending on the goal either set the percentage
         if self.goal == "minimize":
+            if v <= threshold:
+                return 1.0
             perc = 1 - (v - threshold) / (_max - threshold)
         else:
+            if v >= threshold:
+                return 1.0
             perc = (v - _min) / (threshold - _min)
 
-        return perc
+        return float(min(1.0, max(0.0, perc)))

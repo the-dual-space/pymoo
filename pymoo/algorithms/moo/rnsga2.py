@@ -92,7 +92,7 @@ class RankAndModifiedCrowdingSurvival(Survival):
 
         elif self.normalization == "front":
             front = fronts[0]
-            if len(front) > 1:
+            if len(front) > 0:
                 self.ideal_point = np.min(F[front], axis=0)
                 self.nadir_point = np.max(F[front], axis=0)
 
@@ -100,13 +100,12 @@ class RankAndModifiedCrowdingSurvival(Survival):
             self.ideal_point = np.zeros(self.n_obj)
             self.nadir_point = np.ones(self.n_obj)
 
+        ref_points = self.ref_points
         if self.extreme_points_as_reference_points:
-            self.ref_points = np.vstack([self.ref_points, get_extreme_points_c(F, self.ideal_point)])
+            ref_points = np.vstack([ref_points, get_extreme_points_c(F, self.ideal_point)])
 
         # calculate the distance matrix from ever solution to all reference point
-        dist_to_ref_points = calc_norm_pref_distance(
-            F, self.ref_points, self.weights, self.ideal_point, self.nadir_point
-        )
+        dist_to_ref_points = calc_norm_pref_distance(F, ref_points, self.weights, self.ideal_point, self.nadir_point)
 
         for k, front in enumerate(fronts):
             # save rank attributes to the individuals - rank = front here
@@ -184,7 +183,9 @@ class RankAndModifiedCrowdingSurvival(Survival):
 
 def calc_norm_pref_distance(A, B, weights, ideal, nadir):
     D = np.repeat(A, B.shape[0], axis=0) - np.tile(B, (A.shape[0], 1))
-    N = ((D / (nadir - ideal)) ** 2) * weights
+    denom = nadir - ideal
+    denom = np.where(denom == 0, 1.0, denom)
+    N = ((D / denom) ** 2) * weights
     N = np.sqrt(np.sum(N, axis=1) * len(weights))
     return np.reshape(N, (A.shape[0], B.shape[0]))
 

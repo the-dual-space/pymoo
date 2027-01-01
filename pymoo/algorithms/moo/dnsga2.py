@@ -52,9 +52,10 @@ class DNSGA2(NSGA2):
             if self.version == "A":
                 pop[I] = self.initialization.sampling(self.problem, len(I), random_state=self.random_state)
 
-            # replace by mutations of existing solutions (this occurs inplace)
+            # replace by mutations of existing solutions
             elif self.version == "B":
-                self.mating.mutation(self.problem, pop[I])
+                if len(I) > 0:
+                    pop[I] = self.mating.mutation(self.problem, pop[I], random_state=self.random_state)
             else:
                 raise Exception(f"Unknown version of D-NSGA-II: {self.version}")
 

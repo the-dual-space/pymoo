@@ -107,8 +107,8 @@ cdef c_calc_pcd(double[:, :] X, int[:, :] I, int n_remove, int N, int M, cpp_set
         # Update index
         n_removed = n_removed + 1
 
-        # Get items to be recalculated
-        calc_items = c_get_calc_items(I, k, M, N)
+        # Get items to be recalculated (the columns of I still contain k)
+        calc_items = c_get_calc_items(I, k, M, N - n_removed + 1)
         for n in extremes:
             calc_items.erase(n)
 
@@ -117,7 +117,7 @@ cdef c_calc_pcd(double[:, :] X, int[:, :] I, int n_remove, int N, int M, cpp_set
                 X,
                 I,
                 D,
-                N, M,
+                N - n_removed, M,
                 calc_items,
             )
 
@@ -139,6 +139,8 @@ cdef c_calc_pcd_iter(
     cdef:
         int i, m, n, l, u
 
+    # N is the number of points still alive, only the first N rows of I are valid
+
     # Iterate over items to calculate
     for i in calc_items:
 
@@ -149,10 +151,17 @@ cdef c_calc_pcd_iter(
 
                 if i == I[n, m]:
 
-                    l = I[n - 1, m]
-                    u = I[n + 1, m]
+                    # the first and last point of a column have only one neighbor
+                    if n == 0 or n == N - 1:
+                        D[i, m] = HUGE_VAL
 
-                    D[i, m] = (X[u, m] - X[l, m]) / M
+                    else:
+                        l = I[n - 1, m]
+                        u = I[n + 1, m]
+
+                        D[i, m] = (X[u, m] - X[l, m]) / M
+
+                    break
 
 
 # Calculate crowding metric
@@ -175,8 +184,10 @@ cdef cpp_set[int] c_get_calc_items(
     ):
 
     cdef:
-        int n, m
+        int n, m, j
         cpp_set[int] calc_items
+
+    # N is the number of valid rows of I, including the one of k
 
     calc_items = cpp_set[int]()
 
@@ -188,10 +199,15 @@ cdef cpp_set[int] c_get_calc_items(
             if I[n, m] == k:
 
                 # Add to set of items to be recalculated
-                calc_items.insert(I[n - 1, m])
-                calc_items.insert(I[n + 1, m])
+                if n > 0:
+                    calc_items.insert(I[n - 1, m])
+                if n < N - 1:
+                    calc_items.insert(I[n + 1, m])
 
                 # Remove element from sorted array
-                I[n:-1, m] = I[n + 1:, m]
+                for j in range(n, N - 1):
+                    I[j, m] = I[j + 1, m]
+
+                break
 
     return calc_items

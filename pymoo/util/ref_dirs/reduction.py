@@ -2,9 +2,8 @@
 
 import numpy as np
 from numpy.typing import NDArray
+from scipy.spatial.distance import cdist as scipy_cdist
 
-from pymoo.util.misc import cdist
-from pymoo.util.ref_dirs.misc import project_onto_unit_simplex_recursive
 from pymoo.util.reference_direction import (
     ReferenceDirectionFactory,
     sample_on_unit_simplex,
@@ -12,6 +11,28 @@ from pymoo.util.reference_direction import (
     get_partition_closest_to_points,
     UniformReferenceDirectionFactory,
 )
+
+
+def _project_onto_unit_simplex_rows(X: NDArray) -> NDArray:
+    """Vectorized recursive projection of rows onto the unit simplex (x >= 0, sum(x) = 1)."""
+    out = X.copy()
+    n_dim = out.shape[1]
+    active = np.flatnonzero(np.any(out < 0.0, axis=1))
+    while len(active) > 0:
+        sub = out[active]
+        sub[sub < 0.0] = 0.0
+        subspace = sub > 0.0
+        counts = subspace.sum(axis=1)
+        zero_rows = counts == 0
+        denom = np.where(counts > 0, counts, 1).astype(np.float64)
+        shift = (sub.sum(axis=1) - 1.0) / denom
+        projected = np.where(subspace, sub - shift[:, None], 0.0)
+        if np.any(zero_rows):
+            projected[zero_rows] = 1.0 / n_dim
+        out[active] = projected
+        active = active[np.any(projected < 0.0, axis=1)]
+    X[:] = out
+    return X
 
 
 def kmeans(
@@ -33,22 +54,41 @@ def kmeans(
     Returns:
         The final centroids.
     """
-    for i in range(n_max_iter):
+    n_max_iter = int(n_max_iter)
+    if n_max_iter <= 0 or len(X) == 0 or len(centroids) == 0:
+        return centroids
+
+    X_arr = np.asarray(X, dtype=np.float64)
+    n_dim = X_arr.shape[1]
+    n_centroids = len(centroids)
+    use_sq = bool(X_arr.size == 0 or np.max(np.abs(X_arr)) <= 1e150)
+    metric = "sqeuclidean" if use_sq else "euclidean"
+
+    for _ in range(n_max_iter):
         # copy the old centroids
         last_centroids = np.copy(centroids)
 
         # assign all points to one of the centroids
-        points_to_centroid = cdist(X, centroids).argmin(axis=1)
+        points_to_centroid = scipy_cdist(X_arr, centroids, metric=metric).argmin(axis=1)
 
-        centroids_to_points: list[list[int]] = [[] for _ in range(len(centroids))]
-        for j, k in enumerate(points_to_centroid):
-            centroids_to_points[k].append(j)
+        counts = np.bincount(points_to_centroid, minlength=n_centroids)
+        non_empty = counts > 0
+        if n_ignore > 0:
+            non_empty[:n_ignore] = False
+        update_idx = np.flatnonzero(non_empty)
 
-        for j in range(n_ignore, len(centroids_to_points)):
-            centroids[j] = np.mean(X[centroids_to_points[j]], axis=0)
+        if len(update_idx) > 0:
+            new_means = np.empty((len(update_idx), n_dim), dtype=np.float64)
+            update_counts = counts[update_idx]
+            for d in range(n_dim):
+                new_means[:, d] = (
+                    np.bincount(points_to_centroid, weights=X_arr[:, d], minlength=n_centroids)[update_idx]
+                    / update_counts
+                )
+            centroids[update_idx] = new_means
 
-        project_onto_unit_simplex_recursive(centroids)
-        centroids /= centroids.sum(axis=1)[:, None]
+        _project_onto_unit_simplex_rows(centroids)
+        centroids /= centroids.sum(axis=1, keepdims=True)
 
         delta = np.abs(centroids - last_centroids).sum(axis=1).mean()
 

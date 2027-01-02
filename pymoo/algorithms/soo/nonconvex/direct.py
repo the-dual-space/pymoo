@@ -89,7 +89,7 @@ class DIRECT(LocalSearch):
             I = np.argsort(rank, kind="stable")[:n_truncated]  # noqa: E741
 
             # also update all the utility variables defined so far to match the truncation
-            pop, F, nxl, nxu, length, val, obj = (
+            pop, F, nxl, nxu, length, val, obj, xl, xu = (
                 pop[I],
                 F[I],
                 nxl[I],
@@ -97,6 +97,8 @@ class DIRECT(LocalSearch):
                 length[I],
                 val[I],
                 obj[I],
+                xl[I],
+                xu[I],
             )
             self.pop = pop
 
@@ -109,7 +111,11 @@ class DIRECT(LocalSearch):
         else:
             if len(candidates) > self.n_max_candidates:
                 candidates = RankAndCrowdingSurvival().do(
-                    self.problem, pop, n_survive=self.n_max_candidates, algorithm=self, random_state=self.random_state
+                    self.problem,
+                    candidates,
+                    n_survive=self.n_max_candidates,
+                    algorithm=self,
+                    random_state=self.random_state,
                 )
 
             return candidates

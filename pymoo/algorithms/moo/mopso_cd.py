@@ -6,7 +6,6 @@ from pymoo.core.algorithm import Algorithm
 from pymoo.core.population import Population
 from pymoo.core.sampling import Sampling
 from pymoo.docs import parse_doc_string
-from pymoo.operators.repair.to_bound import set_to_bounds_if_outside
 from pymoo.operators.sampling.rnd import FloatRandomSampling
 from pymoo.operators.survival.rank_and_crowding.metrics import get_crowding_function
 from pymoo.termination.default import DefaultMultiObjectiveTermination
@@ -106,35 +105,38 @@ class MOPSO_CD(Algorithm):
 
     def _infill(self):
         """Generate new solutions using PSO operators."""
-        # Create new population
-        X_new = np.zeros((self.pop_size, self.problem.n_var))
+        if self.pop_size == 0:
+            return Population.empty()
 
-        # Pre-select leaders for all particles to ensure diversity
-        leaders = self._select_diverse_leaders()
+        n_var = self.problem.n_var
+        pop_X = self.pop.get("X")
+        pbest_X = self.pbest.get("X")
 
-        for i in range(self.pop_size):
-            # Use pre-selected leader for this particle
-            leader = leaders[i] if leaders[i] is not None else self.pop[i]
+        # Pre-select leader positions for all particles in one vectorized pass
+        leader_indices = self._select_diverse_leader_indices()
+        if leader_indices is None:
+            leader_X = pop_X
+        else:
+            source_pop = self.archive if len(self.archive) > 0 else self.pop
+            leader_X = source_pop.get("X")[leader_indices]
 
-            # Generate random coefficients
-            r1 = self.random_state.random(self.problem.n_var)
-            r2 = self.random_state.random(self.problem.n_var)
+        # Draw interleaved (r1_i, r2_i) pairs in one contiguous call to preserve exact RNG order
+        rand_pair = self.random_state.random((self.pop_size, 2, n_var))
+        r1 = rand_pair[:, 0, :]
+        r2 = rand_pair[:, 1, :]
 
-            # Update velocity
-            cognitive = self.c1 * r1 * (self.pbest[i].X - self.pop[i].X)
-            social = self.c2 * r2 * (leader.X - self.pop[i].X)
+        # Vectorized velocity update and clamping
+        velocities = self.w * self.velocities + self.c1 * r1 * (pbest_X - pop_X) + self.c2 * r2 * (leader_X - pop_X)
+        np.clip(velocities, -self.v_max, self.v_max, out=velocities)
+        self.velocities = velocities
 
-            self.velocities[i] = self.w * self.velocities[i] + cognitive + social
-
-            # Apply velocity bounds
-            self.velocities[i] = set_to_bounds_if_outside(self.velocities[i], -self.v_max, self.v_max)
-
-            # Update position
-            X_new[i] = self.pop[i].X + self.velocities[i]
-
-        # Apply bounds to positions
+        # Vectorized position update and bound clamping
+        X_new = pop_X + velocities
         xl, xu = self.problem.bounds()
-        X_new = set_to_bounds_if_outside(X_new, xl, xu)
+        if xl is not None:
+            np.maximum(X_new, xl, out=X_new)
+        if xu is not None:
+            np.minimum(X_new, xu, out=X_new)
 
         return Population.new("X", X_new)
 
@@ -171,70 +173,92 @@ class MOPSO_CD(Algorithm):
 
         # Apply archive size limit using crowding distance
         if len(non_dominated) > self.archive_size:
-            # Use tournament selection to maintain diversity while keeping quality
-            crowding = self.cd.do(non_dominated.get("F"))
+            if self.archive_size <= 0:
+                non_dominated = Population.empty()
+            else:
+                # Use tournament selection to maintain diversity while keeping quality
+                crowding = self.cd.do(non_dominated.get("F"))
+                n_rem = len(non_dominated)
+                remaining = np.arange(n_rem, dtype=np.intp)
+                selected_indices = np.empty(self.archive_size, dtype=np.intp)
+                crowding_list = crowding.tolist()
+                rs = self.random_state
 
-            # Select solutions with better crowding distance (more diverse)
-            selected_indices = []
-            remaining_indices = list(range(len(non_dominated)))
+                for k in range(self.archive_size):
+                    if n_rem == 1:
+                        best_pos = 0
+                    elif n_rem == 2:
+                        t0 = int(rs.integers(0, 2))
+                        t1 = 1 - t0
+                        best_pos = t1 if crowding_list[remaining[t1]] > crowding_list[remaining[t0]] else t0
+                    else:
+                        # O(1) uniform 3-way tournament without replacement via swap-remove
+                        t0 = int(rs.integers(0, n_rem))
+                        t1 = int(rs.integers(0, n_rem - 1))
+                        if t1 >= t0:
+                            t1 += 1
+                        t2 = int(rs.integers(0, n_rem - 2))
+                        lo, hi = (t0, t1) if t0 < t1 else (t1, t0)
+                        if t2 >= lo:
+                            t2 += 1
+                        if t2 >= hi:
+                            t2 += 1
 
-            while len(selected_indices) < self.archive_size and remaining_indices:
-                # Tournament selection favoring higher crowding distance
-                tournament_size = min(3, len(remaining_indices))
-                tournament_indices = self.random_state.choice(remaining_indices, size=tournament_size, replace=False)
+                        best_pos = t0
+                        best_c = crowding_list[remaining[t0]]
+                        c1 = crowding_list[remaining[t1]]
+                        if c1 > best_c:
+                            best_c = c1
+                            best_pos = t1
+                        c2 = crowding_list[remaining[t2]]
+                        if c2 > best_c:
+                            best_pos = t2
 
-                # Select the one with highest crowding distance in tournament
-                best_idx = tournament_indices[np.argmax(crowding[tournament_indices])]
-                selected_indices.append(best_idx)
-                remaining_indices.remove(best_idx)
+                    selected_indices[k] = remaining[best_pos]
+                    n_rem -= 1
+                    remaining[best_pos] = remaining[n_rem]
 
-            non_dominated = non_dominated[selected_indices]
+                non_dominated = non_dominated[selected_indices]
 
         # Create new archive
         return MultiObjectiveArchive(individuals=non_dominated, max_size=self.archive_size)
 
+    def _select_diverse_leader_indices(self):
+        """Select archive (or population) indices for all particle leaders in one pass."""
+        n_arch = len(self.archive)
+        if n_arch == 0:
+            n_pop = len(self.pop)
+            if n_pop == 0:
+                return None
+            return self.random_state.integers(0, n_pop, size=self.pop_size)
+
+        if n_arch == 1:
+            return np.zeros(self.pop_size, dtype=np.intp)
+
+        pairs = self.random_state.integers(0, n_arch, size=(self.pop_size, 2))
+        idx1 = pairs[:, 0]
+        idx2 = pairs[:, 1]
+        try:
+            F = self.archive.get("F")
+            crowding = self.cd.do(F)
+            return np.where(crowding[idx1] > crowding[idx2], idx1, idx2)
+        except Exception:
+            return self.random_state.integers(0, n_arch, size=self.pop_size)
+
     def _select_diverse_leaders(self):
         """Select diverse leaders for all particles."""
-        leaders = []
+        n_arch = len(self.archive)
+        if n_arch == 0:
+            if len(self.pop) == 0:
+                return [None] * self.pop_size
+            indices = self.random_state.integers(0, len(self.pop), size=self.pop_size)
+            return [self.pop[int(i)] for i in indices]
 
-        if len(self.archive) == 0:
-            # If no archive, select randomly from population
-            for i in range(self.pop_size):
-                if len(self.pop) > 0:
-                    idx = self.random_state.integers(0, len(self.pop))
-                    leaders.append(self.pop[idx])
-                else:
-                    leaders.append(None)
-            return leaders
+        if n_arch == 1:
+            return [self.archive[0]] * self.pop_size
 
-        # Ensure each particle gets a potentially different leader
-        for i in range(self.pop_size):
-            if len(self.archive) == 1:
-                leaders.append(self.archive[0])
-            else:
-                try:
-                    # Use binary tournament selection with crowding distance
-                    idx1 = self.random_state.integers(0, len(self.archive))
-                    idx2 = self.random_state.integers(0, len(self.archive))
-
-                    if idx1 == idx2:
-                        leaders.append(self.archive[idx1])
-                    else:
-                        # Calculate crowding distance for comparison
-                        F = self.archive.get("F")
-                        crowding = self.cd.do(F)
-
-                        # Select leader with higher crowding distance (more diverse)
-                        if crowding[idx1] > crowding[idx2]:
-                            leaders.append(self.archive[idx1])
-                        else:
-                            leaders.append(self.archive[idx2])
-                except Exception:
-                    # Fallback to random selection
-                    idx = self.random_state.integers(0, len(self.archive))
-                    leaders.append(self.archive[idx])
-
-        return leaders
+        indices = self._select_diverse_leader_indices()
+        return [self.archive[int(i)] for i in indices]
 
     def _update_pbest(self, new_pop):
         """Update personal best positions.
@@ -244,12 +268,22 @@ class MOPSO_CD(Algorithm):
         crowding distance cannot break this tie: over just the two points it is
         infinite for both.
         """
-        for i in range(len(new_pop)):
-            if self._dominates(self.pbest_f[i], new_pop[i].F):
-                continue  # keep the current personal best
-            if self._dominates(new_pop[i].F, self.pbest_f[i]) or self.random_state.random() < 0.5:
-                self.pbest[i] = new_pop[i].copy()
-                self.pbest_f[i] = new_pop[i].F.copy()
+        if len(new_pop) == 0:
+            return
+
+        new_F = new_pop.get("F")
+        pbest_dom = np.all(self.pbest_f <= new_F, axis=1) & np.any(self.pbest_f < new_F, axis=1)
+        new_dom = np.all(new_F <= self.pbest_f, axis=1) & np.any(new_F < self.pbest_f, axis=1)
+
+        replace = new_dom.copy()
+        ties = np.flatnonzero(~pbest_dom & ~new_dom)
+        if ties.size > 0:
+            replace[ties] = self.random_state.random(ties.size) < 0.5
+
+        idx = np.flatnonzero(replace)
+        if idx.size > 0:
+            self.pbest[idx] = new_pop[idx].copy()
+            self.pbest_f[idx] = new_F[idx]
 
     def _dominates(self, f1, f2):
         """Check if f1 dominates f2."""

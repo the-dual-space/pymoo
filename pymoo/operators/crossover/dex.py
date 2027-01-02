@@ -37,17 +37,20 @@ def de_differential(
 
     # for each difference
     for i, j in pairs:
+        F_pair = F
         if dither == "vector":
-            F = F + random_state.random(n_matings) * (1 - F)
+            F_pair = F_pair + random_state.random(n_matings) * (1 - F_pair)
         elif dither == "scalar":
-            F = F + random_state.random() * (1 - F)
+            F_pair = F_pair + random_state.random() * (1 - F_pair)
+        elif dither is not None:
+            raise ValueError(f"Unknown dither: {dither}")
 
         # http://www.cs.ndsu.nodak.edu/~siludwig/Publish/papers/SSCI20141.pdf
         if jitter:
-            F = F * (1 + gamma * (random_state.random(n_matings) - 0.5))
+            F_pair = F_pair * (1 + gamma * (random_state.random(n_matings) - 0.5))
 
         # an add the difference to the first vector
-        diffs += F[:, None] * (X[i] - X[j])
+        diffs += F_pair[:, None] * (X[i] - X[j])
 
     # now add the differentials to the first parent
     Xp = X[0] + diffs
@@ -82,7 +85,8 @@ class DEX(Crossover):
         self.jitter = jitter
         self.n_iter = n_iter
 
-    def do(self, problem, pop, parents=None, *args, random_state, **kwargs):
+    @default_random_state
+    def do(self, problem, pop, parents=None, *args, random_state=None, **kwargs):
 
         # if a parents with array with mating indices is provided -> transform the input first
         if parents is not None:
@@ -100,18 +104,37 @@ class DEX(Crossover):
         F = self.F if self.F is not None else rnd_F(m, random_state=random_state)
 
         # prepare the out to be set
-        Xp = de_differential(X[:, m], F, random_state=random_state)
+        Xp = de_differential(
+            X[:, m],
+            F,
+            dither=self.dither,
+            jitter=self.jitter,
+            random_state=random_state,
+        )
 
         # if the problem has boundaries to be considered
         if problem.has_bounds():
-            for k in range(self.n_iter):
+            for _ in range(self.n_iter):
                 # find the individuals which are still infeasible
                 m = is_out_of_bounds_by_problem(problem, Xp)
+                if len(m) == 0:
+                    break
 
-                F = rnd_F(m, random_state=random_state)
+                if self.F is None:
+                    F = rnd_F(m, random_state=random_state)
+                elif np.ndim(self.F) == 0:
+                    F = self.F
+                else:
+                    F = np.asarray(self.F)[m]
 
                 # actually execute the differential equation
-                Xp[m] = de_differential(X[:, m], F, random_state=random_state)
+                Xp[m] = de_differential(
+                    X[:, m],
+                    F,
+                    dither=self.dither,
+                    jitter=self.jitter,
+                    random_state=random_state,
+                )
 
             # if still infeasible do a random initialization
             Xp = repair_random_init(Xp, X[0], *problem.bounds(), random_state=random_state)
@@ -133,7 +156,7 @@ class DEX(Crossover):
                 random_state=random_state,
             )
         else:
-            raise Exception(f"Unknown variant: {self.variant}")
+            raise ValueError(f"Unknown variant: {self.variant}")
 
         # take the first parents (this is already a copy)
         X = X[0]
@@ -234,6 +257,7 @@ class DEM(Crossover):
             self.de_repair = DE_REPAIRS[de_repair]
         super().__init__(1 + 2 * n_diffs, 1, prob=1.0, **kwargs)
 
+    @default_random_state
     def do(self, problem, pop, parents=None, *args, random_state=None, **kwargs):
         if parents is not None:
             pop = pop[parents]
@@ -262,7 +286,7 @@ class DEM(Crossover):
         return Population.new("X", V)
 
     def _sample_F(self, n, random_state):
-        if hasattr(self.F, "__iter__"):
-            lo, hi = self.F[0], self.F[1]
-            return lo + random_state.random(n) * (hi - lo)
-        return np.full(n, self.F)
+        if np.ndim(self.F) == 0:
+            return np.full(n, self.F)
+        lo, hi = self.F[0], self.F[1]
+        return lo + random_state.random(n) * (hi - lo)

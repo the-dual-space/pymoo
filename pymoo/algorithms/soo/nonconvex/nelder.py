@@ -21,6 +21,14 @@ from pymoo.util.vectors import max_alpha
 # =========================================================================================================
 
 
+def _tol_progress(delta, tol):
+    if np.isnan(delta):
+        return 0.0
+    if delta <= tol:
+        return 1.0
+    return float(1.0 / (1.0 + (delta - tol)))
+
+
 class NelderAndMeadTermination(Termination):
     def __init__(self, x_tol=1e-6, f_tol=1e-6, n_max_iter=1e6, n_max_evals=1e6):
 
@@ -33,21 +41,34 @@ class NelderAndMeadTermination(Termination):
     def _update(self, algorithm):
         pop, problem = algorithm.pop, algorithm.problem
 
-        if len(pop) <= 1:
+        if pop is None or len(pop) <= 1:
             return 0.0
 
         X, F = pop.get("X", "F")
+        if X is None or F is None:
+            return 0.0
 
-        f_delta = np.abs(F[1:] - F[0]).max()
-        f_tol = 1 / (1 + (f_delta - self.f_tol))
+        with np.errstate(invalid="ignore"):
+            f_diffs = np.abs(F[1:] - F[0])
+        f_delta = np.inf if np.any(np.isnan(f_diffs)) else float(f_diffs.max())
+        f_tol = _tol_progress(f_delta, self.f_tol)
 
-        # if the problem has bounds we can normalize the x space to to be more accurate
+        # if the problem has bounds we can normalize the x space to be more accurate
         if problem.has_bounds():
-            x_delta = np.abs((X[1:] - X[0]) / (problem.xu - problem.xl)).max()
+            dx = np.abs(X[1:] - X[0])
+            span = problem.xu - problem.xl
+            nonzero = span > 0
+            if np.any(nonzero):
+                with np.errstate(invalid="ignore"):
+                    x_diffs = dx[:, nonzero] / span[nonzero]
+                x_delta = np.inf if np.any(np.isnan(x_diffs)) else float(x_diffs.max())
+            else:
+                x_delta = 0.0
         else:
-            x_delta = np.abs(X[1:] - X[0]).max()
+            x_diffs = np.abs(X[1:] - X[0])
+            x_delta = np.inf if np.any(np.isnan(x_diffs)) else float(x_diffs.max())
 
-        x_tol = 1 / (1 + (x_delta - self.x_tol))
+        x_tol = _tol_progress(x_delta, self.x_tol)
 
         # degenerated simplex - get all edges and minimum and maximum length
         D = vectorized_cdist(X, X)
@@ -81,6 +102,7 @@ def default_params(_):
 
 
 def initialize_simplex(problem, x0, scale=0.05):
+    x0 = np.asarray(x0, dtype=float)
     n = len(x0)
 
     if problem.has_bounds():
@@ -115,7 +137,7 @@ class NelderMead(LocalSearch):
         output=SingleObjectiveOutput(),
         **kwargs,
     ):
-
+        termination = kwargs.get("termination")
         super().__init__(output=output, **kwargs)
 
         # the function to return the parameter
@@ -134,13 +156,15 @@ class NelderMead(LocalSearch):
         self.init_simplex_scale = init_simplex_scale
 
         # the termination used for nelder and mead if nothing else provided
-        self.termination = NelderAndMeadTermination()
+        self.termination = termination if termination is not None else NelderAndMeadTermination()
 
     def _setup(self, problem, **kwargs):
         self.alpha, self.beta, self.gamma, self.delta = self.func_params(self.problem)
 
     def _initialize_simplex(self):
-        simplex = pop_from_array_or_individual(initialize_simplex(self.problem, self.x0.X, scale=0.05))
+        simplex = pop_from_array_or_individual(
+            initialize_simplex(self.problem, self.x0.X, scale=self.init_simplex_scale)
+        )
         return Population.merge(self.x0, simplex)
 
     def _next(self):

@@ -1,10 +1,31 @@
 """Population class for managing multiple individuals."""
 
+from operator import attrgetter
 from typing import Callable, Any, Optional
 
 import numpy as np
 
 from pymoo.core.individual import Individual
+
+_INDIVIDUAL_DIRECT_FIELDS = {
+    "X": "_X",
+    "F": "_F",
+    "G": "_G",
+    "H": "_H",
+    "dF": "_dF",
+    "dG": "_dG",
+    "dH": "_dH",
+    "ddF": "_ddF",
+    "ddG": "_ddG",
+    "ddH": "_ddH",
+}
+
+_INDIVIDUAL_DIRECT_SET_FIELDS = {
+    **_INDIVIDUAL_DIRECT_FIELDS,
+    "CV": "_CV",
+}
+
+_STD_INDIVIDUAL_CLS = Individual
 
 
 class Population(np.ndarray):
@@ -15,12 +36,17 @@ class Population(np.ndarray):
         return np.array(individuals).view(cls)
 
     def has(self, key: str) -> bool:
-        return all([ind.has(key) for ind in self])
+        inds = self.tolist()
+        if not inds:
+            return True
+        if all(type(ind) is _STD_INDIVIDUAL_CLS for ind in inds):
+            if hasattr(_STD_INDIVIDUAL_CLS, key):
+                return True
+            return all(key in ind.__dict__["data"] for ind in inds)
+        return all(ind.has(key) for ind in inds)
 
     def collect(self, func: Callable, to_numpy: bool = True) -> list[Any] | np.ndarray:
-        val: list[Any] = []
-        for i in range(len(self)):
-            val.append(func(self[i]))
+        val = [func(ind) for ind in self.tolist()]
         if to_numpy:
             return np.array(val)
         return val
@@ -36,46 +62,193 @@ class Population(np.ndarray):
 
         # done for the old interface with the interleaving variable definition
         kwargs = interleaving_args(*args, kwargs=kwargs)
+        n = len(self)
+        inds = self.tolist()
+        all_std = all(type(ind) is _STD_INDIVIDUAL_CLS for ind in inds)
 
         # for each entry in the dictionary set it to each individual
         for key, values in kwargs.items():
             is_iterable = hasattr(values, "__len__") and not isinstance(values, str)
 
-            if is_iterable and len(values) != len(self):
+            if is_iterable and len(values) != n:
                 raise Exception("Population Set Attribute Error: Number of values and population size do not match!")
 
-            for i in range(len(self)):
-                val = values[i] if is_iterable else values
+            attr = _INDIVIDUAL_DIRECT_SET_FIELDS.get(key) if all_std else None
+            is_data_key = all_std and attr is None and not hasattr(_STD_INDIVIDUAL_CLS, key)
 
-                # check for view and make copy to prevent memory leakage (#455)
-                if isinstance(val, np.ndarray) and not val.flags["OWNDATA"]:
-                    val = val.copy()
-
-                self[i].set(key, val)
+            if is_iterable:
+                # 2D+ numeric ndarrays always yield non-owning row views -> copy directly (#455)
+                is_nd_view_rows = isinstance(values, np.ndarray) and values.ndim >= 2 and values.dtype != object
+                if is_nd_view_rows:
+                    if attr is not None:
+                        for ind, val in zip(inds, values):
+                            ind.__dict__[attr] = val.copy()
+                    elif is_data_key:
+                        for ind, val in zip(inds, values):
+                            ind.__dict__["data"][key] = val.copy()
+                    else:
+                        for ind, val in zip(inds, values):
+                            ind.set(key, val.copy())
+                elif attr is not None:
+                    for ind, val in zip(inds, values):
+                        if isinstance(val, np.ndarray) and not val.flags["OWNDATA"]:
+                            val = val.copy()
+                        ind.__dict__[attr] = val
+                elif is_data_key:
+                    for ind, val in zip(inds, values):
+                        if isinstance(val, np.ndarray) and not val.flags["OWNDATA"]:
+                            val = val.copy()
+                        ind.__dict__["data"][key] = val
+                else:
+                    for ind, val in zip(inds, values):
+                        if isinstance(val, np.ndarray) and not val.flags["OWNDATA"]:
+                            val = val.copy()
+                        ind.set(key, val)
+            else:
+                val = values.copy() if isinstance(values, np.ndarray) and not values.flags["OWNDATA"] else values
+                if attr is not None:
+                    for ind in inds:
+                        ind.__dict__[attr] = val
+                elif is_data_key:
+                    for ind in inds:
+                        ind.__dict__["data"][key] = val
+                else:
+                    for ind in inds:
+                        ind.set(key, val)
 
         return self
 
     def get(self, *args, to_numpy: bool = True, **kwargs) -> Any | tuple[Any, ...]:
+        n_args = len(args)
+        if n_args == 0:
+            return ()
 
-        val: dict[Any, list[Any]] = {}
+        inds = self.tolist()
+        n = len(inds)
+        if n == 0:
+            if to_numpy:
+                res: list[Any] = [np.array([]) for _ in args]
+            else:
+                res = [[] for _ in args]
+            return res[0] if n_args == 1 else tuple(res)
+
+        if not kwargs and all(type(ind) is _STD_INDIVIDUAL_CLS for ind in inds):
+            if n_args == 1:
+                k = args[0]
+                attr = _INDIVIDUAL_DIRECT_FIELDS.get(k)
+                if attr is not None:
+                    vals: list[Any] = list(map(attrgetter(attr), inds))
+                elif k == "CV":
+                    vals = []
+                    append = vals.append
+                    for ind in inds:
+                        d = ind.__dict__
+                        v = d["_CV"]
+                        if v is not None and d["config"]["cache"]:
+                            append(v)
+                        else:
+                            append(ind.CV)
+                elif k == "FEAS" or hasattr(_STD_INDIVIDUAL_CLS, k):
+                    vals = [getattr(ind, k) for ind in inds]
+                else:
+                    vals = [ind.__dict__["data"].get(k) for ind in inds]
+                return np.array(vals) if to_numpy else vals
+
+            # Pre-resolve each key's access strategy once across the population
+            plan: list[tuple[int, str]] = []
+            for k in args:
+                attr = _INDIVIDUAL_DIRECT_FIELDS.get(k)
+                if attr is not None:
+                    plan.append((0, attr))
+                elif k == "CV":
+                    plan.append((3, "CV"))
+                elif k == "FEAS" or hasattr(_STD_INDIVIDUAL_CLS, k):
+                    plan.append((2, k))
+                else:
+                    plan.append((1, k))
+
+            if n_args == 2:
+                (m0, k0), (m1, k1) = plan
+                if m0 == 0 and m1 == 0:
+                    r0: list[Any] = list(map(attrgetter(k0), inds))
+                    r1: list[Any] = list(map(attrgetter(k1), inds))
+                elif m0 == 1 and m1 == 1:
+                    r0 = [ind.__dict__["data"].get(k0) for ind in inds]
+                    r1 = [ind.__dict__["data"].get(k1) for ind in inds]
+                elif m0 == 0 and m1 == 1:
+                    r0, r1 = [], []
+                    a0, a1 = r0.append, r1.append
+                    for ind in inds:
+                        d = ind.__dict__
+                        a0(d[k0])
+                        a1(d["data"].get(k1))
+                elif m0 == 0 and m1 == 3:
+                    r0, r1 = [], []
+                    a0, a1 = r0.append, r1.append
+                    for ind in inds:
+                        d = ind.__dict__
+                        a0(d[k0])
+                        v = d["_CV"]
+                        a1(v if (v is not None and d["config"]["cache"]) else ind.CV)
+                else:
+                    r0, r1 = [], []
+                    a0, a1 = r0.append, r1.append
+                    for ind in inds:
+                        d = ind.__dict__
+                        if m0 == 0:
+                            a0(d[k0])
+                        elif m0 == 1:
+                            a0(d["data"].get(k0))
+                        elif m0 == 3:
+                            v = d["_CV"]
+                            a0(v if (v is not None and d["config"]["cache"]) else ind.CV)
+                        else:
+                            a0(getattr(ind, k0))
+                        if m1 == 0:
+                            a1(d[k1])
+                        elif m1 == 1:
+                            a1(d["data"].get(k1))
+                        elif m1 == 3:
+                            v = d["_CV"]
+                            a1(v if (v is not None and d["config"]["cache"]) else ind.CV)
+                        else:
+                            a1(getattr(ind, k1))
+                if to_numpy:
+                    return np.array(r0), np.array(r1)
+                return r0, r1
+
+            lists: list[list[Any]] = [[] for _ in range(n_args)]
+            for ind in inds:
+                d = ind.__dict__
+                for idx, (mode, key) in enumerate(plan):
+                    if mode == 0:
+                        lists[idx].append(d[key])
+                    elif mode == 1:
+                        lists[idx].append(d["data"].get(key))
+                    elif mode == 3:
+                        v = d["_CV"]
+                        lists[idx].append(v if (v is not None and d["config"]["cache"]) else ind.CV)
+                    else:
+                        lists[idx].append(getattr(ind, key))
+
+            if to_numpy:
+                return tuple(np.array(lst) for lst in lists)
+            return tuple(lists)
+
+        val_dict: dict[Any, list[Any]] = {}
         for c in args:
-            val[c] = []
+            val_dict[c] = []
 
-        # for each individual
-        for i in range(len(self)):
-            # for each argument
+        for ind in inds:
             for c in args:
-                val[c].append(self[i].get(c, **kwargs))
+                val_dict[c].append(ind.get(c, **kwargs))
 
-        # convert the results to a list
-        res = [val[c] for c in args]
+        res = [val_dict[c] for c in args]
 
-        # to numpy array if desired - default true
         if to_numpy:
             res = [np.array(e) for e in res]
 
-        # return as tuple or single value
-        if len(args) == 1:
+        if n_args == 1:
             return res[0]
         else:
             return tuple(res)
@@ -107,11 +280,13 @@ class Population(np.ndarray):
         kwargs = interleaving_args(*args, kwargs=kwargs)
 
         if len(kwargs) > 0:
-            sizes = np.unique(np.array([len(v) for _, v in kwargs.items()]))
+            sizes = {len(v) for _, v in kwargs.items()}
             if len(sizes) == 1:
-                size = sizes[0]
+                size = next(iter(sizes))
             else:
-                raise Exception(f"Population.new needs to be called with same-sized inputs, but the sizes are {sizes}")
+                raise Exception(
+                    f"Population.new needs to be called with same-sized inputs, but the sizes are {sorted(sizes)}"
+                )
         else:
             size = 0
 

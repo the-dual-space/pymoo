@@ -1,3 +1,5 @@
+import sys
+
 import numpy as np
 import pytest
 
@@ -6,6 +8,7 @@ from pymoo.core.callback import Callback
 from pymoo.optimize import minimize
 from pymoo.problems.many import DTLZ2
 from pymoo.functions import load_function
+from pymoo.util.dominator import Dominator
 from pymoo.util.ref_dirs import get_reference_directions
 from pymoo.util.nds.non_dominated_sorting import NonDominatedSorting
 
@@ -176,3 +179,25 @@ def test_epsilon_is_respected():
 
     fronts, rank = NonDominatedSorting(epsilon=0.1).do(F, return_rank=True)
     np.testing.assert_array_equal(rank, [0, 0, 1])
+
+
+@pytest.mark.parametrize(
+    "nds, n_obj",
+    [
+        (NonDominatedSorting(epsilon=0.0), 2),
+        (NonDominatedSorting(dominator=Dominator()), 2),
+        (NonDominatedSorting(), 256),
+    ],
+)
+def test_fallback_front_limits(nds, n_obj):
+    F = np.zeros((4, n_obj))
+    F[:, :2] = [[0, 0], [1, 2], [2, 1], [3, 3]]
+
+    fronts, rank = nds.do(F, n_fronts=2, return_rank=True)
+    assert_fronts_equal(fronts, [[0], [1, 2]])
+    np.testing.assert_array_equal(rank, [0, 1, 1, sys.maxsize])
+    assert nds.do(F, n_fronts=0) == []
+
+    # The first limit reached wins, without splitting a front.
+    assert_fronts_equal(nds.do(F, n_fronts=1, n_stop_if_ranked=3), [[0]])
+    assert_fronts_equal(nds.do(F, n_fronts=3, n_stop_if_ranked=2), [[0], [1, 2]])

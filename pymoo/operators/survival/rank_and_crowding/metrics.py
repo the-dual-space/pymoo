@@ -198,7 +198,7 @@ def _calc_mnn_fast(F, n_neighbors, **kwargs):
     D = squareform(pdist(F, metric="sqeuclidean"))
 
     # M neighbors
-    M = F.shape[1]
+    M = min(n_neighbors, F.shape[0] - 1)
     _D = np.partition(D, range(1, M + 1), axis=1)[:, 1 : M + 1]
 
     # Metric d

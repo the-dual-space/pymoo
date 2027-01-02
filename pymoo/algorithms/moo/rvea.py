@@ -3,6 +3,7 @@
 import numpy as np
 
 from pymoo.algorithms.base.genetic import GeneticAlgorithm
+from pymoo.core.population import Population
 from pymoo.core.survival import Survival
 from pymoo.docs import parse_doc_string
 from pymoo.operators.crossover.sbx import SBX
@@ -79,7 +80,7 @@ class RVEA(GeneticAlgorithm):
 
         # if maximum functions termination convert it to generations
         if isinstance(self.termination, MaximumFunctionCallTermination):
-            n_gen = np.ceil((self.termination.n_max_evals - self.pop_size) / self.n_offsprings)
+            n_gen = max(1, int(np.ceil((self.termination.n_max_evals - self.pop_size) / self.n_offsprings)))
             self.termination = MaximumGenerationTermination(n_gen)
 
         # check whether the n_gen termination is used - otherwise this algorithm can be not run
@@ -89,15 +90,19 @@ class RVEA(GeneticAlgorithm):
     def _advance(self, **kwargs):
         super()._advance(**kwargs)
 
-        # get the  current generation and maximum of generations
+        # get the current generation and maximum of generations
         n_gen, n_max_gen = self.n_gen, self.termination.n_max_gen
 
-        # each i-th generation (define by fr and n_max_gen) the reference directions are updated
-        if self.adapt_freq is not None and n_gen % np.ceil(n_max_gen * self.adapt_freq) == 0:
-            self.survival.adapt()
+        # each i-th generation (defined by adapt_freq and n_max_gen) the reference directions are updated
+        if self.adapt_freq is not None and self.adapt_freq > 0 and n_max_gen > 0:
+            adapt_interval = int(np.ceil(n_max_gen * self.adapt_freq))
+            if adapt_interval > 0 and n_gen % adapt_interval == 0:
+                self.survival.adapt()
 
     def _set_optimum(self, **kwargs):
-        if not has_feasible(self.pop):
+        if len(self.pop) == 0:
+            self.opt = self.pop
+        elif not has_feasible(self.pop):
             self.opt = self.pop[[np.argmin(self.pop.get("CV"))]]
         else:
             self.opt = self.pop
@@ -109,18 +114,31 @@ class RVEA(GeneticAlgorithm):
 
 
 def calc_gamma(V):
-    gamma = np.arccos(np.clip((-np.sort(-1 * V @ V.T))[:, 1], -1.0, 1.0))
-    gamma = np.maximum(gamma, 1e-64)
-    return gamma
+    V = np.asarray(V, dtype=float)
+    n = V.shape[0]
+    if n == 0:
+        return np.empty(0, dtype=float)
+    if n == 1:
+        return np.array([np.pi / 2.0], dtype=float)
+    G = V @ V.T
+    G.partition(-2, axis=1)
+    gamma = np.arccos(np.clip(G[:, -2], -1.0, 1.0))
+    return np.maximum(gamma, 1e-64)
 
 
 def calc_V(ref_dirs):
-    return ref_dirs / np.linalg.norm(ref_dirs, axis=1)[:, None]
+    ref_dirs = np.asarray(ref_dirs, dtype=float)
+    if ref_dirs.shape[0] == 0:
+        return ref_dirs.copy()
+    norms = np.linalg.norm(ref_dirs, axis=1)
+    safe_norms = np.where(norms == 0.0, 1.0, norms)
+    return ref_dirs / safe_norms[:, None]
 
 
 class APDSurvival(Survival):
     def __init__(self, ref_dirs, alpha=2.0) -> None:
         super().__init__(filter_infeasible=True)
+        ref_dirs = np.asarray(ref_dirs, dtype=float)
         n_dim = ref_dirs.shape[1]
 
         self.alpha = alpha
@@ -129,7 +147,7 @@ class APDSurvival(Survival):
         self.ideal, self.nadir = np.full(n_dim, np.inf), None
 
         self.ref_dirs = ref_dirs
-        self.extreme_ref_dirs = np.where(np.any(vectorized_cdist(self.ref_dirs, np.eye(n_dim)) == 0, axis=1))[0]
+        self.extreme_ref_dirs = np.flatnonzero(np.any(vectorized_cdist(self.ref_dirs, np.eye(n_dim)) == 0, axis=1))
 
         self.V = calc_V(self.ref_dirs)
         self.gamma = calc_gamma(self.V)
@@ -150,6 +168,11 @@ class APDSurvival(Survival):
         n_max_gen=None,
         **kwargs,
     ):
+        n_dirs = len(self.V)
+        if pop is None or len(pop.shape) == 0 or len(pop) == 0 or n_dirs == 0 or n_survive <= 0:
+            self.niches = [[] for _ in range(n_dirs)]
+            self.nadir = None
+            return Population.new() if (pop is None or len(pop.shape) == 0) else pop[:0]
 
         if n_gen is None:
             n_gen = algorithm.n_gen - 1
@@ -163,60 +186,61 @@ class APDSurvival(Survival):
         self.ideal = np.minimum(F.min(axis=0), self.ideal)
 
         # translate the population to make the ideal point the origin
-        F = F - self.ideal
+        F_trans = F - self.ideal
 
         # the distance to the ideal point
-        dist_to_ideal = np.linalg.norm(F, axis=1)
+        dist_to_ideal = np.linalg.norm(F_trans, axis=1)
         dist_to_ideal[dist_to_ideal < 1e-64] = 1e-64
 
         # normalize by distance to ideal
-        F_prime = F / dist_to_ideal[:, None]
+        F_prime = F_trans / dist_to_ideal[:, None]
 
-        # calculate for each solution the acute angles to ref dirs
-        acute_angle = np.arccos(np.clip(F_prime @ self.V.T, -1.0, 1.0))
-        niches = acute_angle.argmin(axis=1)
+        # compute cosine similarities to reference directions and clip in place
+        cos_sim = F_prime @ self.V.T
+        np.clip(cos_sim, -1.0, 1.0, out=cos_sim)
 
-        # assign to each reference direction the solution
-        niches_to_ind = [[] for _ in range(len(self.V))]
-        for k, i in enumerate(niches):
-            niches_to_ind[i].append(k)
+        # assign each solution to the reference direction with minimum acute angle (maximum cosine)
+        niches = cos_sim.argmax(axis=1)
 
-        # all individuals which will be surviving
-        survivors = []
+        # compute acute angles only for each solution's assigned niche: O(N) instead of O(N * K)
+        theta = np.arccos(cos_sim[np.arange(len(pop)), niches])
 
-        # for each reference direction
-        for k in range(len(self.V)):
-            # individuals assigned to the niche
-            assigned_to_niche = niches_to_ind[k]
+        # vectorized angle-penalized distance (APD) computation
+        n_obj = problem.n_obj if problem is not None else F.shape[1]
+        M = n_obj if n_obj > 2.0 else 1.0
+        if n_max_gen > 0 and n_gen >= 0:
+            penalty_coeff = M * ((n_gen / n_max_gen) ** self.alpha)
+            apd = dist_to_ideal * (1.0 + penalty_coeff * (theta / self.gamma[niches]))
+        else:
+            apd = dist_to_ideal.copy()
 
-            # if niche not empty
-            if len(assigned_to_niche) > 0:
-                # the angle of niche to nearest neighboring niche
-                gamma = self.gamma[k]
+        # stable sort by (niche, apd) so the first entry per niche achieves minimum APD
+        order = np.lexsort((apd, niches))
+        sorted_niches = niches[order]
+        n_pop = len(pop)
+        is_first = np.empty(n_pop, dtype=bool)
+        is_first[0] = True
+        if n_pop > 1:
+            is_first[1:] = sorted_niches[1:] != sorted_niches[:-1]
+        survivors = order[is_first]
 
-                # the angle from the individuals of this niches to the niche itself
-                theta = acute_angle[assigned_to_niche, k]
+        # preserve legacy self.niches mapping (per-niche index lists in original population order)
+        counts = np.bincount(niches, minlength=n_dirs)
+        order_by_niche = np.argsort(niches, kind="stable").tolist()
+        niches_to_ind: list[list[int]] = []
+        prev = 0
+        for end in np.cumsum(counts).tolist():
+            niches_to_ind.append(order_by_niche[prev:end])
+            prev = end
 
-                # the penalty which is applied for the metric
-                M = problem.n_obj if problem.n_obj > 2.0 else 1.0
-                penalty = M * ((n_gen / n_max_gen) ** self.alpha) * (theta / gamma)
-
-                # calculate the angle-penalized penalized (APD)
-                apd = dist_to_ideal[assigned_to_niche] * (1 + penalty)
-
-                # the individual which survives
-                survivor = assigned_to_niche[apd.argmin()]
-
-                # set attributes to the individual
-                pop[assigned_to_niche].set(theta=theta, apd=apd, niche=k, opt=False)
-                pop[survivor].set("opt", True)
-
-                # select the one with smallest APD value
-                survivors.append(survivor)
+        # batch-set attributes once per generation instead of 2*K sliced Population.set calls
+        opt = np.zeros(n_pop, dtype=bool)
+        opt[survivors] = True
+        pop.set("theta", theta, "apd", apd, "niche", niches, "opt", opt)
 
         ret = pop[survivors]
         self.niches = niches_to_ind
-        self.nadir = ret.get("F").max(axis=0)
+        self.nadir = F[survivors].max(axis=0)
 
         return ret
 

@@ -1,24 +1,21 @@
 """Particle Swarm Optimization (PSO) with adaptive parameters."""
 
 import numpy as np
+from scipy.spatial.distance import pdist, squareform
 
 from pymoo.algorithms.soo.nonconvex.ga import FitnessSurvival
 from pymoo.core.algorithm import Algorithm
-from pymoo.core.individual import Individual
 from pymoo.core.initialization import Initialization
+from pymoo.core.duplicate import DefaultDuplicateElimination
 from pymoo.core.population import Population
 from pymoo.core.repair import NoRepair
 from pymoo.core.replacement import ImprovementReplacement
 from pymoo.docs import parse_doc_string
-from pymoo.operators.crossover.dex import repair_random_init
 from pymoo.operators.mutation.pm import PM
-from pymoo.operators.repair.bounds_repair import is_out_of_bounds_by_problem
-from pymoo.operators.repair.to_bound import set_to_bounds_if_outside
 from pymoo.operators.sampling.lhs import LHS
+from pymoo.util import default_random_state
 from pymoo.util.display.column import Column
 from pymoo.util.display.single import SingleObjectiveOutput
-from pymoo.util.misc import norm_eucl_dist
-from pymoo.util import default_random_state
 
 
 # =========================================================================================================
@@ -112,17 +109,34 @@ def pso_equation(X, P_X, S_X, V, V_max, w, c1, c2, r1=None, r2=None, random_stat
     if r2 is None:
         r2 = random_state.random((n_particles, n_var))
 
-    inerta = w * V
-    cognitive = c1 * r1 * (P_X - X)
-    social = c2 * r2 * (S_X - X)
+    # Vectorized velocity update supporting both 1D (n_var,) and 2D (n_particles, n_var) S_X
+    Vp = w * V + (c1 * r1) * (P_X - X) + (c2 * r2) * (S_X - X)
 
-    # calculate the velocity vector
-    Vp = inerta + cognitive + social
-    Vp = set_to_bounds_if_outside(Vp, -V_max, V_max)
+    if V_max is not None:
+        np.clip(Vp, -V_max, V_max, out=Vp)
 
     Xp = X + Vp
 
     return Xp, Vp
+
+
+def _repair_random_init_rows(Xp, X, xl, xu, random_state):
+    """In-place bounds repair without tiling full (N, D) bound matrices."""
+    n = len(Xp)
+    if n == 0:
+        return Xp
+
+    low_mask = Xp < xl
+    if np.any(low_mask):
+        rows, cols = np.nonzero(low_mask)
+        Xp[rows, cols] = xl[cols] + random_state.random(len(rows)) * (X[rows, cols] - xl[cols])
+
+    high_mask = Xp > xu
+    if np.any(high_mask):
+        rows, cols = np.nonzero(high_mask)
+        Xp[rows, cols] = xu[cols] - random_state.random(len(rows)) * (xu[cols] - X[rows, cols])
+
+    return Xp
 
 
 # =========================================================================================================
@@ -182,7 +196,9 @@ class PSO(Algorithm):
         self.sbest = None
 
     def _setup(self, problem, **kwargs):
-        self.V_max = self.max_velocity_rate * (problem.xu - problem.xl)
+        span = np.asarray(problem.xu - problem.xl, dtype=np.float64)
+        finite_span = np.where(np.isfinite(span) & (span > 0.0), span, 1.0)
+        self.V_max = self.max_velocity_rate * finite_span
         self.f, self.strategy = None, None
 
     def _initialize_infill(self):
@@ -206,11 +222,16 @@ class PSO(Algorithm):
     def _infill(self):
         problem, particles, pbest = self.problem, self.particles, self.pop
 
-        (X, V) = particles.get("X", "V")
+        X, V = particles.get("X", "V")
         P_X = pbest.get("X")
 
-        sbest = self._social_best()
-        S_X = sbest.get("X")
+        use_default_sbest = type(self)._social_best is PSO._social_best
+        if use_default_sbest:
+            sbest = None
+            S_X = self.opt[0].X
+        else:
+            sbest = self._social_best()
+            S_X = sbest.get("X")
 
         Xp, Vp = pso_equation(
             X,
@@ -226,45 +247,50 @@ class PSO(Algorithm):
 
         # if the problem has boundaries to be considered
         if problem.has_bounds():
-            for k in range(20):
-                # find the individuals which are still infeasible
-                m = is_out_of_bounds_by_problem(problem, Xp)
+            xl, xu = problem.xl, problem.xu
+            active = np.flatnonzero(np.any((Xp < xl) | (Xp > xu), axis=1))
+            if len(active) > 0:
+                for _ in range(20):
+                    # retry only particles that are still out of bounds
+                    X_sub, V_sub = pso_equation(
+                        X[active],
+                        P_X[active],
+                        S_X if S_X.ndim == 1 else S_X[active],
+                        V[active],
+                        self.V_max,
+                        self.w,
+                        self.c1,
+                        self.c2,
+                        random_state=self.random_state,
+                    )
+                    Xp[active] = X_sub
+                    Vp[active] = V_sub
+                    still_oob = np.any((X_sub < xl) | (X_sub > xu), axis=1)
+                    if not np.any(still_oob):
+                        active = active[:0]
+                        break
+                    active = active[still_oob]
 
-                if len(m) == 0:
-                    break
-
-                # actually execute the differential equation
-                Xp[m], Vp[m] = pso_equation(
-                    X[m],
-                    P_X[m],
-                    S_X[m],
-                    V[m],
-                    self.V_max,
-                    self.w,
-                    self.c1,
-                    self.c2,
-                    random_state=self.random_state,
-                )
-
-            # if still infeasible do a random initialization
-            Xp = repair_random_init(Xp, X, *problem.bounds(), random_state=self.random_state)
+                # if still infeasible after retries, repair only the remaining out-of-bounds rows
+                if len(active) > 0:
+                    Xp[active] = _repair_random_init_rows(Xp[active], X[active], xl, xu, self.random_state)
 
         # create the offspring population
         off = Population.new(X=Xp, V=Vp)
 
-        # try to improve the current best with a pertubation
+        # try to improve the current best with a perturbation
         if self.pertube_best:
-            k = FitnessSurvival().do(problem, pbest, n_survive=1, return_indices=True)[0]
+            k = int(FitnessSurvival().do(problem, pbest, n_survive=1, return_indices=True)[0])
             mut = PM(prob=0.9, eta=self.random_state.uniform(5, 30), at_least_once=False)
             mutant = mut(
                 problem,
-                Population(Individual(X=pbest[k].X)),
+                Population.new(X=P_X[k : k + 1]),
                 random_state=self.random_state,
             )[0]
             off[k].set("X", mutant.X)
 
-        self.repair(problem, off)
-        self.sbest = sbest
+        self.repair(problem, off, random_state=self.random_state)
+        self.sbest = sbest if sbest is not None else Population([self.opt[0]])
 
         return off
 
@@ -275,7 +301,15 @@ class PSO(Algorithm):
         self.particles = infills
 
         # if an offspring has improved the personal store that index
-        has_improved = ImprovementReplacement().do(self.problem, self.pop, infills, return_indices=True)
+        if self.problem.has_constraints():
+            has_improved = ImprovementReplacement().do(self.problem, self.pop, infills, return_indices=True)
+        else:
+            # Equivalent to ImprovementReplacement when all individuals are feasible,
+            # avoiding redundant per-individual CV/FEAS evaluations.
+            has_improved = infills.get("F")[:, 0] < self.pop.get("F")[:, 0]
+            if np.any(has_improved):
+                _, _, is_duplicate = DefaultDuplicateElimination(epsilon=0.0).do(infills, self.pop, return_indices=True)
+                has_improved[is_duplicate] = False
 
         # set the personal best which have been improved
         self.pop[has_improved] = infills[has_improved]
@@ -288,22 +322,33 @@ class PSO(Algorithm):
 
     def _adapt(self):
         pop = self.pop
+        n_pop = len(pop)
+        if n_pop <= 1:
+            self.f = 0.0
+            self.strategy = 3
+            return
 
-        X, F = pop.get("X", "F")
-        sbest = self.sbest
-        (
-            w,
-            c1,
-            c2,
-        ) = self.w, self.c1, self.c2
+        X = pop.get("X")
+        sbest_X = self.sbest[0].X
+        w, c1, c2 = self.w, self.c1, self.c2
 
-        # get the average distance from one to another for normalization
-        D = norm_eucl_dist(self.problem, X, X)
-        mD = D.sum(axis=1) / (len(pop) - 1)
-        _min, _max = mD.min(), mD.max()
+        # Normalize coordinates by problem bounds once for both pairwise and gbest distances
+        span = self.problem.xu - self.problem.xl
+        with np.errstate(divide="ignore", invalid="ignore"):
+            X_norm = (X - self.problem.xl) / span
+            sbest_norm = (sbest_X - self.problem.xl) / span
+        fixed = span == 0.0
+        if np.any(fixed):
+            X_norm[:, fixed] = 0.0
+            sbest_norm[fixed] = 0.0
 
-        # get the average distance to the best
-        g_D = norm_eucl_dist(self.problem, sbest.get("X"), X).mean()
+        # Exact pairwise normalized Euclidean distances via C pdist (upper triangle only, zero 3D tensors)
+        D = squareform(pdist(X_norm, metric="euclidean"))
+        mD = D.sum(axis=1) / (n_pop - 1)
+        _min, _max = float(mD.min()), float(mD.max())
+
+        # O(N * D) mean normalized Euclidean distance to the single global best vector
+        g_D = float(np.linalg.norm(X_norm - sbest_norm, axis=1).mean())
         f = (g_D - _min) / (_max - _min + 1e-32)
 
         S = np.array(
